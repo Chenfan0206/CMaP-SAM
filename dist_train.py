@@ -35,8 +35,8 @@ def train(accelerator,args, epoch, model, dataloader, optimizer, scheduler, trai
     average_meter = AverageMeter(dataloader.dataset)
     for idx, batch in enumerate(dataloader):
 
-        if idx == 20:
-            break
+        # if idx == 20:
+        #     break
 
         with accelerator.accumulate(model):
             batch = utils.to_accelerator(batch, accelerator)
