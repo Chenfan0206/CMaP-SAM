@@ -14,6 +14,7 @@ from common.logger import Logger, AverageMeter
 from common.evaluation import Evaluator
 from common import utils
 from data.dataset import FSSDataset
+from common.loss import compute_objective
 
 # from model.CST_SAM_v1 import CST_SAM
 from model.CST_SAM import CST_SAM
@@ -34,8 +35,8 @@ def train(accelerator,args, epoch, model, dataloader, optimizer, scheduler, trai
     average_meter = AverageMeter(dataloader.dataset)
     for idx, batch in enumerate(dataloader):
 
-        # if idx == 20:
-        #     break
+        if idx == 20:
+            break
 
         with accelerator.accumulate(model):
             batch = utils.to_accelerator(batch, accelerator)
@@ -43,7 +44,7 @@ def train(accelerator,args, epoch, model, dataloader, optimizer, scheduler, trai
             pred_mask = torch.sigmoid(pred_mask) > 0.5
             pred_mask = pred_mask.float()
 
-            loss = model.module.compute_objective(logit_mask, batch['query_mask'])
+            loss = compute_objective(logit_mask, batch['query_mask'])
 
 
             if training:
@@ -53,9 +54,6 @@ def train(accelerator,args, epoch, model, dataloader, optimizer, scheduler, trai
                     accelerator.clip_grad_norm_(model.parameters(), args.max_grad_norm)
                 optimizer.step()
                 scheduler.step() 
-
-
-
 
 
         area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
@@ -170,27 +168,10 @@ if __name__ == '__main__':
 
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max= args.epochs * len(dataloader_trn))
 
-    # sam_ckpts = {"vit_h": "pretrained/sam_vit_h_4b8939.pth",
-    #                     "vit_l": "pretrained/sam_vit_l_0b3195.pth",
-    #                     "vit_b": "pretrained/sam_vit_b_01ec64.pth"}
-    # sam_model = sam_model_registry[args.sam_type](sam_ckpts[args.sam_type])
-    # sam_model.eval()
-    # for p in sam_model.parameters():
-    #     p.requires_grad = False
-    
-    # vlm_backbone, _ = clip.load("CS-{}".format(args.vlm_backbone_type))
-    # vlm_backbone.eval()
-    # for p in vlm_backbone.parameters():
-    #     p.requires_grad = False
-
 
     model, optimizer, dataloader_trn, dataloader_val, scheduler = accelerator.prepare(
         model, optimizer, dataloader_trn, dataloader_val, scheduler
     )
-
-    # model,sam_model, vlm_backbone, optimizer, dataloader_trn, dataloader_val, scheduler = accelerator.prepare(
-    #     model, sam_model, vlm_backbone, optimizer, dataloader_trn, dataloader_val, scheduler
-    # )
 
 
     # Training 

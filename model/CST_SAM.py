@@ -19,7 +19,8 @@ from segment_anything import sam_model_registry
 import torchvision
 from .cmp import CMP_module
 from .brided_side_tuning import BridgeSideTuning
-
+import json
+import tqdm
 
 def unnorm(img,mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711]):
     device = img.device
@@ -157,29 +158,6 @@ def Weighted_GAP_Nway(supp_feat, mask):
 
 
 
-def dice_loss(
-        inputs: torch.Tensor,
-        targets: torch.Tensor,
-        num_masks: float,
-    ):
-    """
-    Compute the DICE loss, similar to generalized IOU for masks
-    Args:
-        inputs: A float tensor of arbitrary shape.
-                The predictions for each example.
-        targets: A float tensor with the same shape as inputs. Stores the binary
-                 classification label for each element in inputs
-                (0 for the negative class and 1 for the positive class).
-    """
-    inputs, targets = inputs.flatten(1), targets.flatten(1)
-    inputs = inputs.sigmoid()
-    numerator = 2 * (inputs * targets).sum(-1)
-    denominator = inputs.sum(-1) + targets.sum(-1)
-    loss = 1 - (numerator + 1) / (denominator + 1)
-    return loss.sum() / num_masks
-
-
-
 
 
 class CST_SAM(nn.Module):
@@ -205,21 +183,14 @@ class CST_SAM(nn.Module):
             p.requires_grad = False
         
         self.cmp = CMP_module(args)
-        
-        # self.sam_model.prompt_encoder.mask_downscaling
-
-        # self.domain_branch = EfficientNet.from_pretrained('efficientnet-b0')
-        # self.domain_branch = torchvision.models.resnet18(pretrained=True)
         self.bst = BridgeSideTuning()
 
+        ## cache all text features
+        print("caching text features...")
+        self.text_features = self.cache_text_feature(args.possible_bg_names_path)
+        print("text features cached")
+        
 
-        # self.conv = nn.Conv2d(512, 256, kernel_size=1, stride=1, padding=0)
-
-        self.cross_entropy_loss = nn.CrossEntropyLoss()
-        self.mse_loss = nn.MSELoss()
-        self.bce_with_logits_loss = nn.BCEWithLogitsLoss()
-
-    
 
     def get_visual_prototype_and_similarity(self, query_feat, support_feats, support_masks):
         # query_feat: [4 197 512] 
@@ -279,6 +250,18 @@ class CST_SAM(nn.Module):
 
         # return  low_masks
     
+    def cache_text_feature(self, _json_path):
+        with open(_json_path, 'r') as f:
+            self.fg_bg_classes = json.load(f)
+        text_features = {}
+        for k,v in self.fg_bg_classes.items():
+            print(f"cache {k}...")
+            texts = []
+            texts.append(k)
+            texts.extend(v)
+            text_features[k] = clip.encode_text_with_prompt_ensemble(model=self.vlm_backbone, texts=texts, device='cuda')  
+        return text_features 
+
     
     def forward(self, batch, training):
         # from torchvision.transforms import Compose, Resize, ToTensor, Normalize,InterpolationMode
@@ -294,22 +277,30 @@ class CST_SAM(nn.Module):
 
             query_feat = self.vlm_backbone.encode_image(query_img) # [4 197 512]
             query_feat_norm = query_feat / query_feat.norm(dim=1, keepdim=True)
-
-            # # Prompt ensemble for text features with normalization
             bs = query_feat.shape[0]
-            possible_bg_names = [[] for i in range(bs)]
-            for item in batch["possible_bg_names"]:
-                for i in range(bs):
-                    possible_bg_names[i].append(item[i])
-            all_texts = [[] for i in range(bs)]
+
+            text_feature = []
             for i in range(bs):
-                all_texts[i].append(batch["fg_name"][i])
-                all_texts[i].extend(possible_bg_names[i])
+                text_feature.append(self.text_features[batch["fg_name"][i]])
+            text_feature = torch.stack(text_feature,dim=0) # b*21*512
+
+                
+
+            # # # Prompt ensemble for text features with normalization
+            # bs = query_feat.shape[0]
+            # possible_bg_names = [[] for i in range(bs)]
+            # for item in batch["possible_bg_names"]:
+            #     for i in range(bs):
+            #         possible_bg_names[i].append(item[i])
+            # all_texts = [[] for i in range(bs)]
+            # for i in range(bs):
+            #     all_texts[i].append(batch["fg_name"][i])
+            #     all_texts[i].extend(possible_bg_names[i])
             
-            text_feature = [] # 21*512
-            for i in range(bs):
-                text_feature.append(clip.encode_text_with_prompt_ensemble(model=self.vlm_backbone, texts=all_texts[i], device=query_feat.device))
-            text_feature = torch.stack(text_feature,dim=0) # 4*21*512
+            # text_feature = [] # 21*512
+            # for i in range(bs):
+            #     text_feature.append(clip.encode_text_with_prompt_ensemble(model=self.vlm_backbone, texts=all_texts[i], device=query_feat.device))
+            # text_feature = torch.stack(text_feature,dim=0) # 4*21*512
 
             # Apply feature surgery
             similarity = clip.clip_feature_surgery_batch(query_feat_norm, text_feature)
@@ -548,11 +539,7 @@ class CST_SAM(nn.Module):
         logit_mask_agg += pred_mask.squeeze(1).clone()
         return logit_mask_agg, support_mask, logit_mask
 
-    def compute_objective(self, logit_mask, gt_mask):
-        bsz = logit_mask.size(0)
-        loss_bce = self.bce_with_logits_loss(logit_mask.squeeze(1), gt_mask.float())
-        loss_dice = dice_loss(logit_mask, gt_mask, bsz)
-        return loss_bce + loss_dice
+
         
 
     # def train_mode(self):
