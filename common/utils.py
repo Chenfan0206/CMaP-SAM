@@ -33,6 +33,12 @@ def to_cuda(batch):
             batch[key] = value.cuda()
     return batch
 
+def to_accelerator(batch,accelerator):
+    for key, value in batch.items():
+        if isinstance(value, torch.Tensor):
+            batch[key] = value.to(accelerator.device)
+    return batch
+
 
 def to_cpu(tensor):
     return tensor.detach().clone().cpu()

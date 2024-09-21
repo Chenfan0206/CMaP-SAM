@@ -23,7 +23,10 @@ def train(args, epoch, model, dataloader, optimizer, scheduler, training):
     r""" Train VRP_encoder model """
 
     utils.fix_randseed(args.seed + epoch) if training else utils.fix_randseed(args.seed)
-    model.module.train_mode() if training else model.module.eval()
+    # model.module.train_mode() if training else model.module.eval()
+
+    # model.train_mode() if training else model.eval()
+
     average_meter = AverageMeter(dataloader.dataset)
 
     for idx, batch in enumerate(dataloader):
@@ -35,7 +38,9 @@ def train(args, epoch, model, dataloader, optimizer, scheduler, training):
         pred_mask = torch.sigmoid(logit_mask) > 0.5
         pred_mask = pred_mask.float()
 
-        loss = model.module.compute_objective(logit_mask, batch['query_mask'])
+        # loss = model.module.compute_objective(logit_mask, batch['query_mask'])
+        loss = model.compute_objective(logit_mask, batch['query_mask'])
+
         if training:
             optimizer.zero_grad()
             loss.backward()
@@ -91,11 +96,15 @@ if __name__ == '__main__':
     
     
     # Distributed setting
-    local_rank = args.local_rank
-    dist.init_process_group(backend='nccl')
-    print('local_rank: ', local_rank)
-    torch.cuda.set_device(local_rank)
-    device = torch.device('cuda', local_rank)
+    # local_rank = args.local_rank
+    # dist.init_process_group(backend='nccl')
+    # print('local_rank: ', local_rank)
+    # torch.cuda.set_device(local_rank)
+    # device = torch.device('cuda', local_rank)
+
+    device = torch.device('cuda')
+
+
     
     if utils.is_main_process():
         Logger.initialize(args, training=True)
@@ -110,9 +119,9 @@ if __name__ == '__main__':
     # sam_model = SAM_pred()
     # sam_model.to(device)
     # model.to(device)
-    model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
+    # model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
     # Device setup
-    model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.local_rank], output_device=args.local_rank, find_unused_parameters=True)
+    # model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.local_rank], output_device=args.local_rank, find_unused_parameters=True)
     
     # for param in model.module.layer0.parameters():
     #     param.requires_grad = False

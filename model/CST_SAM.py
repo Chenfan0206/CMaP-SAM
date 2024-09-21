@@ -276,6 +276,8 @@ class CST_SAM(nn.Module):
         # binary_mask = normalize(threshold(low_masks, 0.0, 0))
         binary_mask = torch.where(low_masks > 0, 1, 0)
         return low_masks, binary_mask
+
+        # return  low_masks
     
     
     def forward(self, batch, training):
@@ -553,8 +555,8 @@ class CST_SAM(nn.Module):
         return loss_bce + loss_dice
         
 
-    def train_mode(self):
-        self.train()
+    # def train_mode(self):
+    #     self.train()
         # self.apply(fix_bn)
         # self.layer0.eval(), self.layer1.eval(), self.layer2.eval(), self.layer3.eval(), self.layer4.eval()
 
