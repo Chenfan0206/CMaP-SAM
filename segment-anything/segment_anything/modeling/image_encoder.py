@@ -114,6 +114,21 @@ class ImageEncoderViT(nn.Module):
         x = self.neck(x.permute(0, 3, 1, 2))
 
         return x
+    
+    def forward_all_stage(self, x):
+        x = self.patch_embed(x)
+        if self.pos_embed is not None:
+            x = x + self.pos_embed
+
+        out = []
+        _len = len(self.blocks)
+        out_indices = [_len//4-1, _len//2-1, _len*3//4-1, _len-1]
+        for idx,blk in enumerate(self.blocks):
+            x = blk(x)
+            if idx in out_indices:
+                out.append(self.neck(x.permute(0, 3, 1, 2)))
+        return out
+
 
 
 class Block(nn.Module):

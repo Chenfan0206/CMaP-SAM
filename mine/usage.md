@@ -3,7 +3,7 @@ ln -s  /4thdd/DataSets_in_4T/Datasets_HSN  Datasets_HSN
 ln -s /4thdd/Projects/segment-anything/mine/ignore/ckpt pretrained
 
 cd /4thdd/Projects/CSP_SAM
-conda activate sam
+conda activate cs_sam
 
 
 
