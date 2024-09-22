@@ -1,28 +1,22 @@
 
-r""" Visual Prompt Encoder training (validation) code """
+r""" CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation training (validation) code """
 import os
 import argparse
-
+import numpy as np
 import torch.optim as optim
 import torch.nn as nn
 import torch
 import torch.nn.functional as F
-# import torch.distributed as dist
 from accelerate import Accelerator,DistributedDataParallelKwargs
-import numpy as np
 from common.logger import Logger, AverageMeter
 from common.evaluation import Evaluator
 from common import utils
 from data.dataset import FSSDataset
 from common.loss import compute_objective
-
-# from model.CST_SAM_v1 import CST_SAM
 from model.CST_SAM import CST_SAM
-
-
 from segment_anything import sam_model_registry
 from model.clip import clip
-
+ 
 
 def train(accelerator,args, epoch, model, dataloader, optimizer, scheduler, training):
     r""" Train CSP_SAM model """ 
