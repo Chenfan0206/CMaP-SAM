@@ -21,6 +21,9 @@ from .cmp import CMP_module
 from .brided_side_tuning import BridgeSideTuning
 import json
 import tqdm
+from typing import Dict, Tuple, List
+
+from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 
 def unnorm(img,mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711]):
     device = img.device
@@ -175,12 +178,10 @@ class CST_SAM(nn.Module):
         sam_ckpts = {"vit_h": "pretrained/sam_vit_h_4b8939.pth",
                     "vit_l": "pretrained/sam_vit_l_0b3195.pth",
                     "vit_b": "pretrained/sam_vit_b_01ec64.pth"}
-        
-        
         self.sam_model = sam_model_registry[args.sam_type](sam_ckpts[args.sam_type])
-        self.sam_model.eval()
-        for p in self.sam_model.parameters():
+        for p in self.sam_model.parameters():## TODO check if this is necessary
             p.requires_grad = False
+        self.sam_model.mask_decoder = MaskDecoderHQ(sam_type, self.sam_model.mask_decoder.state_dict()) # original mask decoder 的参数不训练，新增加的是可训练的
         
         self.cmp = CMP_module(args)
         self.bst = BridgeSideTuning()
@@ -189,7 +190,21 @@ class CST_SAM(nn.Module):
         print("caching text features...")
         self.text_features = self.cache_text_feature(args.possible_bg_names_path)
         print("text features cached")
-        
+
+        self.set_train_mode()
+
+
+    def set_train_mode(self):
+        self.vlm_backbone.eval()
+        self.sam_model.eval()
+        self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
+        self.cmp.train()
+        self.bst.train()
+        self.bst.domain_branch.eval()
+
+    def set_val_mode(self):
+        for module in self.children():
+            module.eval()
 
 
     def get_visual_prototype_and_similarity(self, query_feat, support_feats, support_masks):
@@ -233,23 +248,86 @@ class CST_SAM(nn.Module):
 
 
     
-    def forward_mask_decoder(self, query_feats, q_sparse_em, q_dense_em, ori_size=(512,512)):
-        low_res_masks, iou_predictions = self.sam_model.mask_decoder(
-                image_embeddings=query_feats,
-                image_pe=self.sam_model.prompt_encoder.get_dense_pe(),
-                sparse_prompt_embeddings=q_sparse_em,
-                dense_prompt_embeddings=q_dense_em,
-                multimask_output=False)
-        low_masks = F.interpolate(low_res_masks, size=ori_size, mode='bilinear', align_corners=True)
+    # def forward_mask_decoder(self, query_feats, q_sparse_em, q_dense_em, ori_size=(512,512)):
+    #     low_res_masks, iou_predictions = self.sam_model.mask_decoder(
+    #             image_embeddings=query_feats,
+    #             image_pe=self.sam_model.prompt_encoder.get_dense_pe(),
+    #             sparse_prompt_embeddings=q_sparse_em,
+    #             dense_prompt_embeddings=q_dense_em,
+    #             multimask_output=False)
+    #     low_masks = F.interpolate(low_res_masks, size=ori_size, mode='bilinear', align_corners=True)
             
-        # from torch.nn.functional import threshold, normalize
+    #     # from torch.nn.functional import threshold, normalize
 
-        # binary_mask = normalize(threshold(low_masks, 0.0, 0))
-        binary_mask = torch.where(low_masks > 0, 1, 0)
-        return low_masks, binary_mask
+    #     # binary_mask = normalize(threshold(low_masks, 0.0, 0))
+    #     binary_mask = torch.where(low_masks > 0, 1, 0)
+    #     return low_masks, binary_mask
+
+    #     # return  low_masks
+    
+
+    @staticmethod
+    def postprocess(output_masks: torch.Tensor, ori_img_size: Tuple):
+        # rescale the mask size back to original image size
+        output_mask_size = (output_masks.size(-2), output_masks.size(-1))
+        if output_mask_size != ori_img_size:
+            if len(output_masks.shape) == 3:
+                output_masks = output_masks.unsqueeze(1)
+            # bilinear will produce non-deterministic gradients during training. For exact reproduction, please
+            # change the mode from bilinear to nearest
+            output_masks = F.interpolate(
+                output_masks, ori_img_size, mode="bilinear", align_corners=False,
+            )
+        return output_masks
+
+    def forward_mask_decoder(self, query_feats, q_sparse_em, q_dense_em, interm_embeddings,hq_token_weight, ori_size=(512,512)):
+
+        ## 将 q_sparse_em, q_dense_em转化为[]的形式， 在batch维度上拆分
+        batch_size = q_sparse_em.shape[0]
+
+        sparse_embeddings_list = q_sparse_em.split(1, dim=0)
+        dense_embeddings_list = q_dense_em.split(1, dim=0)
+
+
+        masks_sam, masks_hq = self.sam_model.mask_decoder(
+            image_embeddings=query_feats, # 4 256 64 64
+            image_pe=[self.sam_model.prompt_encoder.get_dense_pe() for _ in range(batch_size)],
+            sparse_prompt_embeddings=sparse_embeddings_list,
+            dense_prompt_embeddings=dense_embeddings_list, 
+            multimask_output=False,
+            interm_embeddings=interm_embeddings, # 4 个 torch.Size([1, 64, 64, 1024])
+            hq_token_weight=hq_token_weight, # None
+            return_all_hq_masks=  False
+        ) # [2 1 256 256] [2 1 256 256]
+
+
+        postprocess_masks_hq = [m_hq.clone() for m_hq in masks_hq]
+        for i in range(len(postprocess_masks_hq)):
+            # postprocess_masks_hq[i]= self.postprocess(output_masks=postprocess_masks_hq[i], ori_img_size=ori_img_size[i])
+            postprocess_masks_hq[i]= self.postprocess(output_masks=postprocess_masks_hq[i], ori_img_size=ori_size)
+
+        return postprocess_masks_hq
+
+
+
+        # low_res_masks, iou_predictions = self.sam_model.mask_decoder(
+        #         image_embeddings=query_feats,
+        #         image_pe=self.sam_model.prompt_encoder.get_dense_pe(),
+        #         sparse_prompt_embeddings=q_sparse_em,
+        #         dense_prompt_embeddings=q_dense_em,
+        #         multimask_output=False)
+        # low_masks = F.interpolate(low_res_masks, size=ori_size, mode='bilinear', align_corners=True)
+            
+
+        # binary_mask = torch.where(low_masks > 0, 1, 0)
+        # return low_masks, binary_mask
 
         # return  low_masks
-    
+
+
+
+
+
     def cache_text_feature(self, _json_path):
         with open(_json_path, 'r') as f:
             self.fg_bg_classes = json.load(f)
@@ -385,21 +463,23 @@ class CST_SAM(nn.Module):
             renorm_query_img = renorm(query_img) # 4 3 224 224
             renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(1024,1024), mode='bilinear', align_corners=False)
             # query_sam_feat = self.sam_model.image_encoder(renorm_query_img) # 4 256 64 64
-            query_sam_feats = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
+            # query_sam_feats = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
+            query_sam_feats_25811, query_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
+
             
 
-
+            # query_sam_feats 是一个list，里面有4个tensor，每个tensor的shape是[B, 256, 64, 64]
 
 
         renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(256,256), mode='bilinear', align_corners=False)
-        feat = self.bst(renorm_query_img, query_sam_feats, query_feat,sparse_embeddings) # torch.Size([4, 256, 64, 64])
+        feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat,sparse_embeddings) # torch.Size([4, 256, 64, 64])
 
-
+        query_sam_feats_1234 = [einops.rearrange(query_sam_feat, 'n c h w -> n h w c') for query_sam_feat in query_sam_feats_1234]
         
-        low_masks, binary_mask = self.forward_mask_decoder(feat, sparse_embeddings.unsqueeze(1), dense_embeddings, ori_size=(512, 512))
+        logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings.unsqueeze(1),q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = sparse_embeddings)
 
 
-        return low_masks, binary_mask.squeeze(1)
+        return torch.cat(logits, dim=0)
 
 
 

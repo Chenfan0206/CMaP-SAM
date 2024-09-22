@@ -120,14 +120,23 @@ class ImageEncoderViT(nn.Module):
         if self.pos_embed is not None:
             x = x + self.pos_embed
 
-        out = []
+        out_1 = []
         _len = len(self.blocks)
-        out_indices = [_len//4-1, _len//2-1, _len*3//4-1, _len-1]
+        out_indices_1 = [_len//4-1, _len//2-1, _len*3//4-1, _len-1]
+
+        out_2 = []
+        out_indices_2 = [1, 2, 3, 4]
+
         for idx,blk in enumerate(self.blocks):
             x = blk(x)
-            if idx in out_indices:
-                out.append(self.neck(x.permute(0, 3, 1, 2)))
-        return out
+            # if idx in out_indices:
+            #     out.append(self.neck(x.permute(0, 3, 1, 2)))
+            if idx in out_indices_1:
+                out_1.append(self.neck(x.permute(0, 3, 1, 2)))
+            if idx in out_indices_2:
+                # out_2.append(self.neck(x.permute(0, 3, 1, 2)))
+                out_2.append(x.permute(0, 3, 1, 2))
+        return out_1, out_2
 
 
 

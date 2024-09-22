@@ -25,12 +25,9 @@ from model.clip import clip
 
 
 def train(accelerator,args, epoch, model, dataloader, optimizer, scheduler, training):
-    r""" Train CSP_SAM model """
-
+    r""" Train CSP_SAM model """ 
     utils.fix_randseed(args.seed + epoch) if training else utils.fix_randseed(args.seed)
-    # model.train_mode() if training else model.eval()
-
-    # model.train_mode() if training else model.eval()
+    utils.set_model_mode(model, training)
 
     average_meter = AverageMeter(dataloader.dataset)
     for idx, batch in enumerate(dataloader):
@@ -40,8 +37,13 @@ def train(accelerator,args, epoch, model, dataloader, optimizer, scheduler, trai
 
         with accelerator.accumulate(model):
             batch = utils.to_accelerator(batch, accelerator)
-            logit_mask,pred_mask= model(batch, training)
-            pred_mask = torch.sigmoid(pred_mask) > 0.5
+            # logit_mask,pred_mask= model(batch, training)
+            # pred_mask = torch.sigmoid(pred_mask) > 0.5
+            # pred_mask = pred_mask.float()
+
+
+            logit_mask= model(batch, training)
+            pred_mask = torch.sigmoid(logit_mask) > 0.5
             pred_mask = pred_mask.float()
 
             loss = compute_objective(logit_mask, batch['query_mask'])
@@ -116,6 +118,7 @@ if __name__ == '__main__':
 
     cmp_trainable_num = 0
     bst_trainable_num = 0
+    sam_trainable_num = 0
     sam_fixed_num = 0
     vlm_fixed_num = 0
     for name, p in model.named_parameters():
@@ -126,6 +129,8 @@ if __name__ == '__main__':
                 cmp_trainable_num += n_param
             if name.startswith('bst'):
                 bst_trainable_num += n_param
+            if name.startswith('sam'):
+                sam_trainable_num += n_param
         else:
             if name.startswith('sam'):
                 sam_fixed_num += n_param
@@ -143,18 +148,18 @@ if __name__ == '__main__':
         
     # exit()
     if accelerator.is_main_process:
-        print("-----------"*15)
+        print("-----------"*5)
         print('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
         print('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
         print("fixed parameters: {} M".format(sum(p.numel() for p in model.parameters() if not p.requires_grad)/1e6))
-        print("-----------"*15)
+        print("-----------"*5)
         print("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
         print("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
-        print("-----------"*15)
-        print('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
+        print("-----------"*5)
+        print("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
         print('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
         print('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
-        print("-----------"*15)
+        print("-----------"*5)
 
 
     optimizer = optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=args.lr, weight_decay=args.weight_decay, betas=(0.9, 0.999))

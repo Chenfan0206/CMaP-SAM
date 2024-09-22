@@ -348,3 +348,15 @@ def get_masked_ratio(mask):
     """
     hist = mask.histogram()
     return hist[0] / np.prod(mask.size)
+
+def set_model_mode(model, training):
+    if hasattr(model, 'module'):
+        if training:
+            model.module.set_train_mode()
+        else:
+            model.module.set_eval_mode()
+    else:
+        if training:
+            model.set_train_mode()
+        else:
+            model.set_eval_mode()
