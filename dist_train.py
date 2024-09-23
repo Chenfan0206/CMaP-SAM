@@ -7,60 +7,57 @@ import torch.optim as optim
 import torch.nn as nn
 import torch
 import torch.nn.functional as F
-from accelerate import Accelerator,DistributedDataParallelKwargs
 from common.logger import Logger, AverageMeter
 from common.evaluation import Evaluator
 from common import utils
 from data.dataset import FSSDataset
 from common.loss import compute_objective
-from model.CST_SAM import CST_SAM
+from model.CST_SAM import CST_SAM, unnorm
 from segment_anything import sam_model_registry
 from model.clip import clip
- 
 
-def train(accelerator,args, epoch, model, dataloader, optimizer, scheduler, training):
-    r""" Train CSP_SAM model """ 
-    utils.fix_randseed(args.seed + epoch) if training else utils.fix_randseed(args.seed)
-    utils.set_model_mode(model, training)
-
-    average_meter = AverageMeter(dataloader.dataset)
-    for idx, batch in enumerate(dataloader):
-
-        # if idx == 20:
-        #     break
-
-        with accelerator.accumulate(model):
-            batch = utils.to_accelerator(batch, accelerator)
-            # logit_mask,pred_mask= model(batch, training)
-            # pred_mask = torch.sigmoid(pred_mask) > 0.5
-            # pred_mask = pred_mask.float()
+from accelerate import Accelerator,DistributedDataParallelKwargs
+from accelerate.utils import ProjectConfiguration
+from accelerate.logging import get_logger
+import datetime
+import einops
+import cv2
+import safetensors
+# import logging
 
 
-            logit_mask= model(batch, training)
-            pred_mask = torch.sigmoid(logit_mask) > 0.5
-            pred_mask = pred_mask.float()
-
-            loss = compute_objective(logit_mask, batch['query_mask'])
+accelerate_logger = get_logger(__name__, log_level="INFO")
 
 
-            if training:
-                optimizer.zero_grad()
-                accelerator.backward(loss)
-                if accelerator.sync_gradients:
-                    accelerator.clip_grad_norm_(model.parameters(), args.max_grad_norm)
-                optimizer.step()
-                scheduler.step() 
+def visualize(batch, pred_mask, vis_dir, epoch,batch_idx):
+    b= batch["support_imgs"].size(0)
+    
+    s_img = einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')
+    s_img = unnorm(s_img)
+    s_img = einops.rearrange(s_img, '(b n) c h w -> (b h) (n w) c',b=b)
+    s_img = cv2.cvtColor((s_img.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
+    
+    s_mask = einops.rearrange(batch["support_masks"] , 'b n h w -> (b h) (n w)')
+    s_mask = cv2.cvtColor((s_mask.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_GRAY2BGR)
+    
+    unnorm_img = einops.rearrange(unnorm(batch["query_img"]), 'b c h w -> (b h) w c')
+    unnorm_img = cv2.cvtColor((unnorm_img.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
+
+    pred_mask = einops.rearrange(pred_mask.squeeze(1) , 'b h w -> (b h) (w)')
+    pred_mask = cv2.cvtColor((pred_mask.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_GRAY2BGR)
+    
+    gt_mask = einops.rearrange(batch["query_mask"], 'b h w -> (b h) w')
+    gt_mask = cv2.cvtColor((gt_mask.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_GRAY2BGR)
+    
+    vis = np.concatenate([s_img, s_mask, unnorm_img, gt_mask,pred_mask], axis=1)
+    save_path = os.path.join(vis_dir, f'epoch_{epoch}_batch_{batch_idx}_deivce_{accelerator.device}.jpg')
+    cv2.imwrite(save_path, vis)
+
+    print(f"Visualized image saved at {save_path}")
+    print("-----------"*5)
+    # exit()
 
 
-        area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
-        average_meter.update(area_inter, area_union, batch['class_id'], loss.detach().clone())
-        average_meter.write_process(idx, len(dataloader), epoch, write_batch_idx=50)
-
-    average_meter.write_result('Training' if training else 'Validation', epoch)
-    avg_loss = utils.mean(average_meter.loss_buf)
-    miou, fb_iou = average_meter.compute_iou()
-
-    return avg_loss, miou, fb_iou
 
 
 if __name__ == '__main__':
@@ -69,24 +66,29 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation')
     parser.add_argument('--datapath', type=str, default='./Datasets_HSN')
     parser.add_argument('--benchmark', type=str, default='pascal', choices=['pascal', 'coco', 'fss'])
-    parser.add_argument('--logpath', type=str, default='')
+    parser.add_argument('--fold', type=int, default=0, choices=[0, 1, 2, 3])
+    # parser.add_argument('--condition', type=str, default='scribble', choices=['point', 'scribble', 'box', 'mask'])
+
+
     parser.add_argument('--train_bs', type=int, default=2) # batch size = num_gpu * bsz default num_gpu = 4
-    parser.add_argument('--val_bs', type=int, default=4) # batch size = num_gpu * bsz default num_gpu = 4
+    parser.add_argument('--val_bs', type=int, default=2) # batch size = num_gpu * bsz default num_gpu = 4
     parser.add_argument('--lr', type=float, default=1e-4)
     parser.add_argument('--weight_decay', type=float, default=1e-6)
     parser.add_argument('--epochs', type=int, default=100)
     parser.add_argument('--nworker', type=int, default=8)
     parser.add_argument('--seed', type=int, default=321)
-    parser.add_argument('--fold', type=int, default=0, choices=[0, 1, 2, 3])
-    parser.add_argument('--condition', type=str, default='scribble', choices=['point', 'scribble', 'box', 'mask'])
+
+    
     parser.add_argument('--use_ignore', type=bool, default=True, help='Boundaries are not considered during pascal training')
-    parser.add_argument('--num_query', type=int, default=50)
-    parser.add_argument('--backbone', type=str, default='resnet50', choices=['vgg16', 'resnet50', 'resnet101'])
+
     parser.add_argument('--vlm_backbone_type', type=str, default='ViT-B/16', choices=['RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
-    
     parser.add_argument('--num_learnable_token', type=int, default=5)
+
     parser.add_argument("--max_grad_norm", default=1.0, type=float, help="Max gradient norm.")
+
+    parser.add_argument('--debug', action='store_true') # 训练时是否开启debug模式，用来检查整个流程是否正常
+    parser.add_argument('--load', type=str, default='') # 加载模型的路径
     
     args = parser.parse_args()
     
@@ -98,17 +100,37 @@ if __name__ == '__main__':
     args.possible_bg_names_path = possible_bg_names[args.benchmark]
     
     
+    # accelerator = Accelerator()
 
-    accelerator = Accelerator(kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)])
+    branch_name = os.popen('git rev-parse --abbrev-ref HEAD').read().strip() if not args.debug else 'debug'
+    logtime = datetime.datetime.now().__format__('_%Y%m%d_%H%M%S')
+    project_dir = os.path.join('logs/{}'.format(args.benchmark), branch_name ,logtime) 
+    os.makedirs(project_dir, exist_ok=True)
+    accelerator_project_config = ProjectConfiguration(project_dir=project_dir)
+
+    accelerator = Accelerator(
+        # gradient_accumulation_steps=args.gradient_accumulation_steps,
+        project_config=accelerator_project_config,
+        kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)]
+    )
+
+    accelerate_logger.info(f"Logging to {project_dir}")
+    accelerate_logger.info(accelerator.state, main_process_only=False)
+
+
 
 
 
     utils.fix_randseed(args.seed)
     if utils.is_main_process():
-        Logger.initialize(args, training=True)
+        Logger.initialize(args, project_dir, training=True)
+    
     # Model initialization
-
     model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
+    if args.load != '':
+        model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
+    else:
+        Logger.info('No checkpoint found. Initializing model from scratch.') 
 
     cmp_trainable_num = 0
     bst_trainable_num = 0
@@ -142,55 +164,167 @@ if __name__ == '__main__':
         
     # exit()
     if accelerator.is_main_process:
-        print("-----------"*5)
-        print('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
-        print('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
-        print("fixed parameters: {} M".format(sum(p.numel() for p in model.parameters() if not p.requires_grad)/1e6))
-        print("-----------"*5)
-        print("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
-        print("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
-        print("-----------"*5)
-        print("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
-        print('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
-        print('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
-        print("-----------"*5)
-
-
+        # print("-----------"*5)
+        # print('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
+        # print('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
+        # print("fixed parameters: {} M".format(sum(p.numel() for p in model.parameters() if not p.requires_grad)/1e6))
+        # print("-----------"*5)
+        # print("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
+        # print("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
+        # print("-----------"*5)
+        # print("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
+        # print('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
+        # print('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
+        # print("-----------"*5)
+        accelerate_logger.info('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
+        accelerate_logger.info('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
+        accelerate_logger.info("fixed parameters: {} M".format(sum(p.numel() for p in model.parameters() if not p.requires_grad)/1e6))
+        accelerate_logger.info("-----------"*5)
+        accelerate_logger.info("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
+        accelerate_logger.info("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
+        accelerate_logger.info("-----------"*5)
+        accelerate_logger.info("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
+        accelerate_logger.info('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
+        accelerate_logger.info('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
+        accelerate_logger.info("-----------"*5)
+     
+   
     optimizer = optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=args.lr, weight_decay=args.weight_decay, betas=(0.9, 0.999))
         
     Evaluator.initialize(args)
 
     # Dataset initialization
-    FSSDataset.initialize(img_size=512, datapath=args.datapath, use_original_imgsize=False)
+    FSSDataset.initialize(img_size=512, datapath=args.datapath, use_original_imgsize=False,preload=not args.debug)
     dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'trn')
     dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max= args.epochs * len(dataloader_trn))
 
 
-    model, optimizer, dataloader_trn, dataloader_val, scheduler = accelerator.prepare(
-        model, optimizer, dataloader_trn, dataloader_val, scheduler
-    )
+    model, optimizer, dataloader_trn, dataloader_val, scheduler = accelerator.prepare(model, optimizer, dataloader_trn, dataloader_val, scheduler)
 
 
-    # Training 
+
     best_val_miou = float('-inf')
     best_val_loss = float('inf')
+
+    
     for epoch in range(args.epochs):
+        
+        
+        ### train
+        utils.fix_randseed(args.seed + epoch)
+        utils.set_model_mode(model, training=True)
+        average_meter = AverageMeter(dataloader_trn.dataset)
+        for idx, batch in enumerate(dataloader_trn):
+            if idx == 100 and args.debug:
+                break
+            with accelerator.accumulate(model):
+                batch = utils.to_accelerator(batch, accelerator)
+                logit_mask= model(batch, training=True)
+                pred_mask = torch.sigmoid(logit_mask) > 0.5
+                pred_mask = pred_mask.float()
 
-        trn_loss, trn_miou, trn_fb_iou = train(accelerator,args, epoch, model,  dataloader_trn, optimizer, scheduler, training=True)
-        with torch.no_grad():
-            val_loss, val_miou, val_fb_iou = train(accelerator,args, epoch, model,  dataloader_val, optimizer, scheduler, training=False)
+                if accelerator.is_main_process:
+                    if idx % 100 == 0:
+                        vis_dir = os.path.join(accelerator.project_dir, 'train_vis')
+                        os.makedirs(vis_dir, exist_ok=True)
+                        visualize(batch, pred_mask, vis_dir, epoch, idx)
 
-        # Save the best model
-        if val_miou > best_val_miou:
-            best_val_miou = val_miou
-            if utils.is_main_process():
-                Logger.save_model_miou(model, epoch, val_miou)
-        if utils.is_main_process():
-            Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_loss, 'val_loss': val_loss}, epoch)
-            Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou}, epoch)
-            Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou}, epoch)
-            Logger.tbd_writer.flush()
-    Logger.tbd_writer.close()
+                loss = compute_objective(logit_mask, batch['query_mask'])
+                optimizer.zero_grad()
+                accelerator.backward(loss)
+                if accelerator.sync_gradients:
+                    accelerator.clip_grad_norm_(model.parameters(), args.max_grad_norm)
+                optimizer.step()
+                scheduler.step()
+
+            area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
+            average_meter.update(area_inter, area_union, batch['class_id'], loss.detach().clone())
+            average_meter.write_process(idx, len(dataloader_trn), epoch, write_batch_idx=50)
+
+        average_meter.write_result('Training' ,epoch)
+        trn_avg_loss = utils.mean(average_meter.loss_buf)
+        trn_miou, trn_fb_iou = average_meter.compute_iou()
+
+
+
+        if accelerator.is_main_process:
+            tmp_save_path = os.path.join(accelerator.project_dir,'tmp-dir')
+            accelerator.save_state(tmp_save_path)
+        
+        ## validate        
+        
+        utils.fix_randseed(args.seed)
+        utils.set_model_mode(model, training=False)
+        average_meter = AverageMeter(dataloader_val.dataset)
+        for idx, batch in enumerate(dataloader_val):
+            # print('val',idx, len(dataloader_val), batch['query_img'].size(), batch['query_mask'].size())
+            # if idx == 10 and args.debug:
+            #     break
+            with accelerator.accumulate(model):
+                batch = utils.to_accelerator(batch, accelerator)
+                with torch.no_grad():
+                    logit_mask= model(batch, training=False)
+                pred_mask = torch.sigmoid(logit_mask) > 0.5
+                pred_mask = pred_mask.float()
+
+                loss = compute_objective(logit_mask, batch['query_mask'])
+                
+                
+            if accelerator.is_main_process:
+                if idx % 50 == 0:
+                    vis_dir = os.path.join(accelerator.project_dir, 'val_vis')
+                    os.makedirs(vis_dir, exist_ok=True)
+                    visualize(batch, pred_mask, vis_dir, epoch, idx)
+            
+            # gather
+            pred_mask = accelerator.gather_for_metrics(pred_mask)
+            loss = accelerator.gather_for_metrics(loss)
+            gt_mask = accelerator.gather_for_metrics(batch['query_mask'])
+            query_ignore_idx = accelerator.gather_for_metrics(batch['query_ignore_idx'])
+            class_id = accelerator.gather_for_metrics(batch['class_id'])
+                                
+            if accelerator.is_main_process:
+    
+                area_inter, area_union = Evaluator.classify_prediction_new(pred_mask.squeeze(1), gt_mask,query_ignore_idx)
+                average_meter.update(area_inter, area_union, class_id, loss.detach().clone())
+                # average_meter.write_process(idx, len(dataloader_val), epoch, write_batch_idx=50)
+
+                average_meter.write_result('Validation', epoch)
+                val_avg_loss = utils.mean(average_meter.loss_buf).mean()
+                
+                # print("val_avg_loss",val_avg_loss)
+                # print("trn_avg_loss",trn_avg_loss)
+                
+                
+                val_miou, val_fb_iou = average_meter.compute_iou()
+
+                # Save the best model
+                if val_miou > best_val_miou:
+                    best_val_miou = val_miou
+
+                    ckpt_save_path = os.path.join(accelerator.project_dir,f"checkpoint-{epoch}-{val_miou.item():.4f}-{val_fb_iou.item():.4f}")
+                    accelerator.save_state(ckpt_save_path)
+                    print('save to ', ckpt_save_path)
+                    
+                Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss}, epoch)
+                Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou}, epoch)
+                Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou}, epoch)
+                Logger.tbd_writer.flush()
+            
+        # Logger.tbd_writer.close()
     Logger.info('==================== Finished Training ====================')
+    
+    
+    
+    
+
+
+    
+    
+    
+    
+    
+    
+    

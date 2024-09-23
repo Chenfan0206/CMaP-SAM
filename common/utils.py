@@ -359,4 +359,4 @@ def set_model_mode(model, training):
         if training:
             model.set_train_mode()
         else:
-            model.set_eval_mode()
+            model.set_val_mode()
