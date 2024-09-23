@@ -106,7 +106,7 @@ class Logger:
                             filename=os.path.join(cls.logpath, 'log.txt'),
                             datefmt="%m/%d/%Y %H:%M:%S",
                             level=logging.INFO,
-                            format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+                            format="%(asctime)s - %(name)s - %(message)s",
                             )
 
         # Console log config

@@ -24,9 +24,10 @@ import einops
 import cv2
 import safetensors
 # import logging
+from tqdm import tqdm
 
 
-accelerate_logger = get_logger(__name__, log_level="INFO")
+# accelerate_logger = get_logger(__name__, log_level="INFO")
 
 
 def visualize(batch, pred_mask, vis_dir, epoch,batch_idx):
@@ -53,8 +54,8 @@ def visualize(batch, pred_mask, vis_dir, epoch,batch_idx):
     save_path = os.path.join(vis_dir, f'epoch_{epoch}_batch_{batch_idx}_deivce_{accelerator.device}.jpg')
     cv2.imwrite(save_path, vis)
 
-    print(f"Visualized image saved at {save_path}")
-    print("-----------"*5)
+    # print(f"Visualized image saved at {save_path}")
+    # print("-----------"*5)
     # exit()
 
 
@@ -105,7 +106,6 @@ if __name__ == '__main__':
     branch_name = os.popen('git rev-parse --abbrev-ref HEAD').read().strip() if not args.debug else 'debug'
     logtime = datetime.datetime.now().__format__('_%Y%m%d_%H%M%S')
     project_dir = os.path.join('logs/{}'.format(args.benchmark), branch_name ,logtime) 
-    os.makedirs(project_dir, exist_ok=True)
     accelerator_project_config = ProjectConfiguration(project_dir=project_dir)
 
     accelerator = Accelerator(
@@ -114,16 +114,15 @@ if __name__ == '__main__':
         kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)]
     )
 
-    accelerate_logger.info(f"Logging to {project_dir}")
-    accelerate_logger.info(accelerator.state, main_process_only=False)
-
-
-
+    # accelerate_logger.info(f"Logging to {project_dir}")
+    # accelerate_logger.info(accelerator.state, main_process_only=False)
 
 
     utils.fix_randseed(args.seed)
     if utils.is_main_process():
+        os.makedirs(project_dir, exist_ok=True)
         Logger.initialize(args, project_dir, training=True)
+        Logger.info(f"Logging to {project_dir}")
     
     # Model initialization
     model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
@@ -164,29 +163,17 @@ if __name__ == '__main__':
         
     # exit()
     if accelerator.is_main_process:
-        # print("-----------"*5)
-        # print('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
-        # print('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
-        # print("fixed parameters: {} M".format(sum(p.numel() for p in model.parameters() if not p.requires_grad)/1e6))
-        # print("-----------"*5)
-        # print("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
-        # print("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
-        # print("-----------"*5)
-        # print("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
-        # print('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
-        # print('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
-        # print("-----------"*5)
-        accelerate_logger.info('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
-        accelerate_logger.info('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
-        accelerate_logger.info("fixed parameters: {} M".format(sum(p.numel() for p in model.parameters() if not p.requires_grad)/1e6))
-        accelerate_logger.info("-----------"*5)
-        accelerate_logger.info("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
-        accelerate_logger.info("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
-        accelerate_logger.info("-----------"*5)
-        accelerate_logger.info("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
-        accelerate_logger.info('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
-        accelerate_logger.info('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
-        accelerate_logger.info("-----------"*5)
+        Logger.info('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
+        Logger.info('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
+        Logger.info("fixed parameters: {} M".format(sum(p.numel() for p in model.parameters() if not p.requires_grad)/1e6))
+        Logger.info("-----------"*5)
+        Logger.info("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
+        Logger.info("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
+        Logger.info("-----------"*5)
+        Logger.info("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
+        Logger.info('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
+        Logger.info('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
+        Logger.info("-----------"*5)
      
    
     optimizer = optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=args.lr, weight_decay=args.weight_decay, betas=(0.9, 0.999))
@@ -216,8 +203,15 @@ if __name__ == '__main__':
         utils.fix_randseed(args.seed + epoch)
         utils.set_model_mode(model, training=True)
         average_meter = AverageMeter(dataloader_trn.dataset)
-        for idx, batch in enumerate(dataloader_trn):
-            if idx == 100 and args.debug:
+
+
+        # progress_bar = tqdm(range(global_step, args.max_train_steps), disable=not accelerator.is_local_main_process)
+        # progress_bar.set_description("Steps")
+
+        # for idx, batch in enumerate(dataloader_trn):
+        for idx, batch in enumerate(tqdm(dataloader_trn, disable=not accelerator.is_main_process)):
+        
+            if idx == 20  and args.debug:
                 break
             with accelerator.accumulate(model):
                 batch = utils.to_accelerator(batch, accelerator)
@@ -226,7 +220,7 @@ if __name__ == '__main__':
                 pred_mask = pred_mask.float()
 
                 if accelerator.is_main_process:
-                    if idx % 100 == 0:
+                    if idx % 500 == 0:
                         vis_dir = os.path.join(accelerator.project_dir, 'train_vis')
                         os.makedirs(vis_dir, exist_ok=True)
                         visualize(batch, pred_mask, vis_dir, epoch, idx)
@@ -239,9 +233,22 @@ if __name__ == '__main__':
                 optimizer.step()
                 scheduler.step()
 
+
+
+
             area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
             average_meter.update(area_inter, area_union, batch['class_id'], loss.detach().clone())
             average_meter.write_process(idx, len(dataloader_trn), epoch, write_batch_idx=50)
+
+
+            # tqdm_desc = f"Epoch: {epoch:02d} / {args.epochs}  Batch: {idx + 1}/{len(dataloader_trn)}"
+            # tqdm_postfix = {
+            #     "L": f"{loss:.5f}",
+            #     "Avg L": f"{utils.mean(average_meter.loss_buf):.5f}",
+            #     "mIoU": f"{average_meter.compute_iou()[0]:.4f}",
+            #     "FB-IoU": f"{average_meter.compute_iou()[1]:.4f}"  }
+            # tqdm(dataloader_trn).set_description(tqdm_desc)
+            # tqdm(dataloader_trn).set_postfix(tqdm_postfix)
 
         average_meter.write_result('Training' ,epoch)
         trn_avg_loss = utils.mean(average_meter.loss_buf)
@@ -249,9 +256,9 @@ if __name__ == '__main__':
 
 
 
-        if accelerator.is_main_process:
-            tmp_save_path = os.path.join(accelerator.project_dir,'tmp-dir')
-            accelerator.save_state(tmp_save_path)
+        # if accelerator.is_main_process:
+        #     tmp_save_path = os.path.join(accelerator.project_dir,'tmp-dir')
+        #     accelerator.save_state(tmp_save_path)
         
         ## validate        
         
@@ -278,20 +285,36 @@ if __name__ == '__main__':
                     os.makedirs(vis_dir, exist_ok=True)
                     visualize(batch, pred_mask, vis_dir, epoch, idx)
             
-            # gather
-            pred_mask = accelerator.gather_for_metrics(pred_mask)
-            loss = accelerator.gather_for_metrics(loss)
-            gt_mask = accelerator.gather_for_metrics(batch['query_mask'])
-            query_ignore_idx = accelerator.gather_for_metrics(batch['query_ignore_idx'])
-            class_id = accelerator.gather_for_metrics(batch['class_id'])
+
+
+            # if accelerator.is_main_process:
+            #     print(f"pred_mask shape: {pred_mask.shape}")
+            #     print(f"loss: {loss}")
+            #     print(f"query_mask shape: {batch['query_mask'].shape}")
+            #     print(f"query_ignore_idx shape: {batch['query_ignore_idx'].shape}")
+            #     print(f"class_id shape: {batch['class_id'].shape}")
+
+
+            pred_mask, loss, gt_mask, query_ignore_idx, class_id = accelerator.gather_for_metrics([pred_mask, loss, batch['query_mask'], batch['query_ignore_idx'], batch['class_id']])
+
+
+            # if accelerator.is_main_process:
+            #     print(f"Gathered pred_mask shape: {pred_mask.shape}")
+            #     print(f"Gathered loss: {loss}")
+            #     print(f"Gathered query_mask shape: {gt_mask.shape}")
+            #     print(f"Gathered query_ignore_idx shape: {query_ignore_idx.shape}")
+            #     print(f"Gathered class_id shape: {class_id.shape}")
+
+
+
+
                                 
             if accelerator.is_main_process:
-    
+
                 area_inter, area_union = Evaluator.classify_prediction_new(pred_mask.squeeze(1), gt_mask,query_ignore_idx)
                 average_meter.update(area_inter, area_union, class_id, loss.detach().clone())
                 # average_meter.write_process(idx, len(dataloader_val), epoch, write_batch_idx=50)
 
-                average_meter.write_result('Validation', epoch)
                 val_avg_loss = utils.mean(average_meter.loss_buf).mean()
                 
                 # print("val_avg_loss",val_avg_loss)
