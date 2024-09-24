@@ -22,6 +22,7 @@ from .brided_side_tuning import BridgeSideTuning
 import json
 import tqdm
 from typing import Dict, Tuple, List
+import hashlib
 
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 
@@ -36,6 +37,14 @@ def renorm(img, old_mean=[0.48145466, 0.4578275, 0.40821073], old_std=[0.2686295
     img = (unnorm_img - torch.tensor(new_mean).view(1,3,1,1).to(device)) / torch.tensor(new_std).view(1,3,1,1).to(device)
     return img
 
+
+
+def calculate_md5_file(file_path):
+    md5 = hashlib.md5()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(4096), b""):
+            md5.update(chunk)
+    return md5.hexdigest()
 
 
 # copy from SEEM
@@ -188,9 +197,8 @@ class CST_SAM(nn.Module):
         self.cmp = CMP_module(args)
         self.bst = BridgeSideTuning()
 
-
-        cached_text_features_path = args.possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}.pth')
-        
+        md5 = calculate_md5_file(args.possible_bg_names_path)
+        cached_text_features_path = args.possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
         if not os.path.exists(cached_text_features_path):
             print("caching text features...")
             self.text_features = self.cache_text_feature(args.possible_bg_names_path)

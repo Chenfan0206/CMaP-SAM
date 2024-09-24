@@ -314,7 +314,7 @@ if __name__ == '__main__':
             Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou}, epoch)
             Logger.tbd_writer.flush()
     
-    
+    Logger.info('best_val_miou: {}'.format(best_val_miou))
     Logger.info('==================== Finished Training ====================')
 
     
