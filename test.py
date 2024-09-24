@@ -49,23 +49,6 @@ def validate(accelerator,args, model, dataloader, training):
             loss = compute_objective(logit_mask, batch['query_mask'])
 
 
-            if training:
-                optimizer.zero_grad()
-                accelerator.backward(loss)
-                if accelerator.sync_gradients:
-                    accelerator.clip_grad_norm_(model.parameters(), args.max_grad_norm)
-                optimizer.step()
-                scheduler.step()
-
-        #     print('val',idx, len(dataloader), batch['query_img'].size(), batch['query_mask'].size(), logit_mask.size(), pred_mask.size()) 
-
-        # all_pred_mask = accelerator.gather_for_metrics(pred_mask)
-        # print("val",all_pred_mask.size(), batch['query_mask'].size())
-        # print(all_pred_mask.device)
-        # exit()
-        
-
-
         area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
         average_meter.update(area_inter, area_union, batch['class_id'], loss.detach().clone())
         average_meter.write_process(idx, len(dataloader), epoch, write_batch_idx=50)
@@ -132,7 +115,7 @@ if __name__ == '__main__':
 
     accelerator = Accelerator(
         # gradient_accumulation_steps=args.gradient_accumulation_steps,
-        # project_config=accelerator_project_config,
+        project_config=accelerator_project_config,
         kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)]
     )
 
@@ -144,25 +127,19 @@ if __name__ == '__main__':
     #     level=logging.INFO,
     # )
 
-    accelerate_logger.info(f"Logging to {project_dir}")
-    accelerate_logger.info(accelerator.state, main_process_only=False)
-
-
+    # accelerate_logger.info(f"Logging to {project_dir}")
+    # accelerate_logger.info(accelerator.state, main_process_only=False)
 
     if utils.is_main_process():
-        Logger.initialize(args, project_dir, training=True)
+        Logger.initialize(args, project_dir, training=False)
+        Logger.info(f"Logging to {project_dir}")
 
     model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
     for p in model.parameters():
         p.requires_grad = False
     if args.load != '':
-        Logger.info('Loading model from %s...' % args.load)
-        print('Loading model from %s...' % args.load)
-        # model.load_state_dict(torch.load(args.load), strict=False)
+        assert os.path.exists(args.load), f"Model file not found: {args.load}"
         model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
-
-    else:
-        Logger.info('No checkpoint found. Initializing model from scratch.') 
  
            
     Evaluator.initialize(args)
@@ -175,12 +152,10 @@ if __name__ == '__main__':
     model, dataloader_val = accelerator.prepare(model, dataloader_val)
 
 
-
     with torch.no_grad():
         val_loss, val_miou, val_fb_iou = validate(accelerator,args, model,  dataloader_val, training=False)
 
 
     Logger.info(
-        'Fold %d mIoU: %5.1f \t FB-IoU: %5.1f'
-        % (args.fold, val_miou.item(), val_fb_iou.item())
+        'Fold %d mIoU: %5.1f \t FB-IoU: %5.1f'% (args.fold, val_miou.item(), val_fb_iou.item())
     )
