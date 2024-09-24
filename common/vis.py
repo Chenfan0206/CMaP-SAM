@@ -12,7 +12,7 @@ from . import utils
 class Visualizer:
 
     @classmethod
-    def initialize(cls, visualize):
+    def initialize(cls, visualize,vis_path ='./vis/'):
         cls.visualize = visualize
         if not visualize:
             return
@@ -21,10 +21,17 @@ class Visualizer:
         for key, value in cls.colors.items():
             cls.colors[key] = tuple([c / 255 for c in cls.colors[key]])
 
-        cls.mean_img = [0.485, 0.456, 0.406]
-        cls.std_img = [0.229, 0.224, 0.225]
+        # cls.mean_img = [0.485, 0.456, 0.406]
+        # cls.std_img = [0.229, 0.224, 0.225]
+        
+        
+        
+        cls.mean_img=[0.48145466, 0.4578275, 0.40821073]
+        cls.std_img=[0.26862954, 0.26130258, 0.27577711]
+        
+        
         cls.to_pil = transforms.ToPILImage()
-        cls.vis_path = './vis/'
+        cls.vis_path = vis_path
         if not os.path.exists(cls.vis_path): os.makedirs(cls.vis_path)
 
     @classmethod
