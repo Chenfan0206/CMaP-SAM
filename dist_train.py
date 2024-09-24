@@ -86,7 +86,7 @@ def train(accelerator, args, epoch, model, dataloader, optimizer, scheduler, tra
                     os.makedirs(vis_dir, exist_ok=True)
                     visualize(batch, pred_mask, vis_dir, epoch, idx)
 
-            loss = compute_objective(logit_mask, batch['query_mask'])
+            loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'])
             optimizer.zero_grad()
             accelerator.backward(loss)
             if accelerator.sync_gradients:
@@ -243,7 +243,6 @@ if __name__ == '__main__':
         trn_avg_loss, trn_miou, trn_fb_iou = train(accelerator, args, epoch, model, dataloader_trn, optimizer, scheduler, training=True)
         Logger.info(' fishined training epoch {}, start validate '.format(epoch))
         
-        
         ## validate
         utils.fix_randseed(args.seed)
         utils.set_model_mode(model, training=False)
@@ -257,7 +256,7 @@ if __name__ == '__main__':
                     logit_mask= model(batch, training=False)
                     pred_mask = torch.sigmoid(logit_mask) > 0.5
                     pred_mask = pred_mask.float()
-                    loss = compute_objective(logit_mask, batch['query_mask'])
+                    loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'])
                 
             if accelerator.is_main_process:
                 if idx % 50 == 0:

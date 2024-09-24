@@ -35,7 +35,9 @@ def renorm(img, old_mean=[0.48145466, 0.4578275, 0.40821073], old_std=[0.2686295
     unnorm_img = unnorm(img, old_mean, old_std)
     img = (unnorm_img - torch.tensor(new_mean).view(1,3,1,1).to(device)) / torch.tensor(new_std).view(1,3,1,1).to(device)
     return img
-    
+
+
+
 # copy from SEEM
 def get_bounding_boxes(mask):
         """
@@ -186,10 +188,16 @@ class CST_SAM(nn.Module):
         self.cmp = CMP_module(args)
         self.bst = BridgeSideTuning()
 
-        ## cache all text features
-        print("caching text features...")
-        self.text_features = self.cache_text_feature(args.possible_bg_names_path)
-        print("text features cached")
+
+        cached_text_features_path = args.possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}.pth')
+        
+        if not os.path.exists(cached_text_features_path):
+            print("caching text features...")
+            self.text_features = self.cache_text_feature(args.possible_bg_names_path)
+            torch.save(self.text_features, cached_text_features_path)
+        else:
+            self.text_features = torch.load(cached_text_features_path)
+            print("text features loaded")
 
         self.set_train_mode()
 
