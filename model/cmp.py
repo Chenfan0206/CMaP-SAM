@@ -58,6 +58,12 @@ class SideAdapter2D(nn.Module):
         self.adapter_inner_dim = 64
         self.dense_dim = dense_dim
         self.sparse_dim = sparse_dim
+        
+        
+        self.fg_mean_conv = nn.Sequential(
+            nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
+            nn.GELU()
+        )
 
         self.fg_variance_conv = nn.Sequential(
             nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
@@ -73,10 +79,12 @@ class SideAdapter2D(nn.Module):
         )
 
         self.adapter = nn.Sequential(
-            nn.Conv2d(self.adapter_inner_dim*3, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
+            nn.Conv2d(self.adapter_inner_dim*4, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
             nn.GELU(),
             nn.Conv2d(self.adapter_inner_dim, self.dense_dim , kernel_size=3, padding=1, bias=False),
         )
+        
+        self.alpha = nn.Parameter(torch.tensor(0.0))
 
     
 
@@ -92,15 +100,17 @@ class SideAdapter2D(nn.Module):
         bg_mean = bg_masks.mean(dim=1, keepdim=True)
         bg_variance = bg_masks.var(dim=1, keepdim=True)
 
+        fg_mean = torch.nn.functional.interpolate(fg_mean, size=(64,64), mode='bilinear', align_corners=False)
         fg_variance = torch.nn.functional.interpolate(fg_variance, size=(64,64), mode='bilinear', align_corners=False)
         bg_mean = torch.nn.functional.interpolate(bg_mean, size=(64,64), mode='bilinear', align_corners=False)
         bg_variance = torch.nn.functional.interpolate(bg_variance, size=(64,64), mode='bilinear', align_corners=False)
 
+        fg_mean = self.fg_mean_conv(fg_mean)
         fg_variance = self.fg_variance_conv(fg_variance)
         bg_variance = self.bg_variance_conv(bg_variance)
         bg_mean = self.bg_mean_conv(bg_mean)
         
-        out = out + self.adapter(torch.cat([fg_variance, bg_variance, bg_mean], dim=1))
+        out = out + self.adapter(torch.cat([fg_mean, fg_variance, bg_variance, bg_mean], dim=1))*self.alpha
 
         return out
 

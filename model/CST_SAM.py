@@ -337,17 +337,17 @@ class CST_SAM(nn.Module):
         
         with torch.no_grad():
             ## 文本原型
+            query_img = batch["query_img"]
+            img_size = query_img.shape[-2:]
             
-            img_size = (224, 224)
-            query_img = torch.nn.functional.interpolate(batch["query_img"], size=img_size, mode='bilinear', align_corners=False)
+            # query_img = torch.nn.functional.interpolate(batch["query_img"], size=img_size, mode='bilinear', align_corners=False)
 
             # query_feats_all_stages = self.vlm_backbone.encode_image_all_stage(query_img)
 
             # query_feat = self.vlm_backbone.encode_image(query_img) # [4 197 512]
             # query_feat = self.vlm_backbone.encode_image_all_stage(query_img) # [4 197 512]
             query_feat, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(query_img) # [4 197 512], list: [4 197 768]
-            
-            
+              
             
             query_feat_norm = query_feat / query_feat.norm(dim=1, keepdim=True)
             bs = query_feat.shape[0]
