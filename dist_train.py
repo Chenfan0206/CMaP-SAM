@@ -174,6 +174,10 @@ if __name__ == '__main__':
     
     # Model initialization
     model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
+    utils.set_model_mode(model, training=True)
+    
+    all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]
+        
     if args.load != '':
         model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
 
@@ -248,8 +252,8 @@ if __name__ == '__main__':
         utils.set_model_mode(model, training=False)
         average_meter = AverageMeter(dataloader_val.dataset)
         for idx, batch in enumerate(dataloader_val):
-            # if idx == 10 and args.debug:
-            #     break
+            if idx == 20 and args.debug:
+                break
             with accelerator.accumulate(model):
                 batch = utils.to_accelerator(batch, accelerator)
                 with torch.no_grad():
@@ -305,8 +309,14 @@ if __name__ == '__main__':
                     for item in checkpoints[0:num_to_remove]:
                         shutil.rmtree(os.path.join(accelerator.project_dir, item))
 
-                ckpt_save_path = os.path.join(accelerator.project_dir,f"checkpoint-{epoch}-{val_miou.item():.4f}-{val_fb_iou.item():.4f}")
-                accelerator.save_state(ckpt_save_path)
+                ckpt_save_dir = os.path.join(accelerator.project_dir,f"checkpoint-{epoch}-{val_miou.item():.4f}-{val_fb_iou.item():.4f}")
+                # accelerator.save_state(ckpt_save_dir)
+                
+                os.makedirs(ckpt_save_dir, exist_ok=True)
+                ckpt_save_path = os.path.join(ckpt_save_dir, 'model.safetensors')
+                trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
+                accelerator.save(trainable_state_dict, ckpt_save_path,safe_serialization = True)
+                
 
 
             Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss}, epoch)

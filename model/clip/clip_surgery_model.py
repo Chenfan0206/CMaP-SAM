@@ -405,16 +405,33 @@ class VisionTransformer(nn.Module):
         x = self.ln_pre(x)
 
         x = x.permute(1, 0, 2)  # NLD -> LND
-        x, x_ori = self.transformer(x)
-        
+        # x, x_ori = self.transformer(x)
+        # x[0, :, :] = x_ori[0, :, :] # clip_surgery
+        # x = x.permute(1, 0, 2)  # LND -> NLD
 
+        # x = self.ln_post(x)
+        # x = x @ self.proj
+
+        # return x
+        
+        
+        [x,x_ori],stage_out = self.transformer.forward_stages(x)
         x[0, :, :] = x_ori[0, :, :] # clip_surgery
         x = x.permute(1, 0, 2)  # LND -> NLD
 
         x = self.ln_post(x)
         x = x @ self.proj
-
-        return x
+        
+        new_stage_out = []
+        for i ,item in enumerate(stage_out):
+            if isinstance(item, torch.Tensor):
+                new_stage_out.append(item.permute(1, 0, 2))
+            if isinstance(item, list):
+                item[0][0,:,:] = item[1][0,:,:]
+                _tmp = item[0].permute(1, 0, 2)
+                new_stage_out.append(_tmp)
+        return x, new_stage_out
+        
 
 
 class CLIPSurgery(nn.Module):
@@ -518,7 +535,9 @@ class CLIPSurgery(nn.Module):
         return self.visual(image.type(self.dtype))
 
     def encode_image_all_stage(self, image):
-        return self.visual(image.type(self.dtype))
+        # return self.visual(image.type(self.dtype))
+        return self.visual.forward_all_stage(image.type(self.dtype))
+    
 
     def encode_text(self, text):
         x = self.token_embedding(text).type(self.dtype)  # [batch_size, n_ctx, d_model]

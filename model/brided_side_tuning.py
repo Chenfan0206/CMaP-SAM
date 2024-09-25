@@ -3,7 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import torchvision
 from efficientnet_pytorch import EfficientNet
-
+import einops
 
 def modulate(x, shift, scale):
     return x * (1 + scale.unsqueeze(-1).unsqueeze(-1)) + shift.unsqueeze(-1).unsqueeze(-1)
@@ -58,7 +58,9 @@ class BridgeSideTuning(nn.Module):
 
         dims = [64, 128, 256, 512]
         dims1 = [256, 256, 256, 256]
-        dims2 = [512, 512, 512, 512]
+        # dims2 = [512, 512, 512, 512]
+        dims2 = [768, 768, 768, 768]
+        
 
 
         self.necks = nn.ModuleList()
@@ -74,10 +76,11 @@ class BridgeSideTuning(nn.Module):
 
         
         self.final_conv = nn.Conv2d(sum(dims), 256, kernel_size=3, padding=1, bias=True)
+        self.alpha = nn.Parameter(torch.tensor(0.0))
 
     
 
-    def forward(self, x, feats1, feat2,sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
+    def forward(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
         with torch.no_grad():
             x = self.domain_branch.conv1(x)
             x = self.domain_branch.bn1(x)
@@ -88,29 +91,33 @@ class BridgeSideTuning(nn.Module):
         _all = []
         _all.append(x)
 
+        for idx in range(len(feat2)):
+            side = int(feat2[idx][:, 1:, :].shape[1] ** 0.5)
+            feat2[idx] = einops.rearrange(feat2[idx][:, 1:, :], 'b (h w) c -> b c h w',h=side)
+
         x_shape = x.shape[-2:]
-        x = torch.cat([x, F.interpolate(feats1[0], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2, size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = torch.cat([x, F.interpolate(feats1[0], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[0], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[0](x)
         x = self.adains[0](x, sparse_embeddings)
         
         x = self.domain_branch.layer2(x)
         _all.append(x)
         x_shape = x.shape[-2:]
-        x = torch.cat([x, F.interpolate(feats1[1], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2, size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = torch.cat([x, F.interpolate(feats1[1], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[1], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[1](x)
         x = self.adains[1](x, sparse_embeddings)
 
         x = self.domain_branch.layer3(x)
         _all.append(x)
         x_shape = x.shape[-2:]
-        x = torch.cat([x, F.interpolate(feats1[2], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2, size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = torch.cat([x, F.interpolate(feats1[2], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[2], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[2](x)
         x = self.adains[2](x, sparse_embeddings)
 
         x = self.domain_branch.layer4(x)
         _all.append(x)
         x_shape = x.shape[-2:]
-        x = torch.cat([x, F.interpolate(feats1[3], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2, size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = torch.cat([x, F.interpolate(feats1[3], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[3], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[3](x)
         x = self.adains[3](x, sparse_embeddings)
         
@@ -119,5 +126,5 @@ class BridgeSideTuning(nn.Module):
         _all = torch.cat(_all, dim=1)
         _all = self.final_conv(_all)
 
-        return feats1[-1]+_all
+        return feats1[-1]+ self.alpha * _all
 

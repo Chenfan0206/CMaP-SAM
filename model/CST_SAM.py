@@ -118,33 +118,7 @@ def get_scribble_mask(mask, training, stroke_preset=['rand_curve', 'rand_curve_s
             scribble_masks.append(rand_mask.float().unsqueeze(0))
         return torch.cat(scribble_masks, 0).to(mask.device)
 
-def get_vgg16_layer(model):
-    layer0_idx = range(0,7)
-    layer1_idx = range(7,14)
-    layer2_idx = range(14,24)
-    layer3_idx = range(24,34)
-    layer4_idx = range(34,43)
-    layers_0 = []
-    layers_1 = []
-    layers_2 = []
-    layers_3 = []
-    layers_4 = []
-    for idx in layer0_idx:
-        layers_0 += [model.features[idx]]
-    for idx in layer1_idx:
-        layers_1 += [model.features[idx]]
-    for idx in layer2_idx:
-        layers_2 += [model.features[idx]]
-    for idx in layer3_idx:
-        layers_3 += [model.features[idx]]
-    for idx in layer4_idx:
-        layers_4 += [model.features[idx]]  
-    layer0 = nn.Sequential(*layers_0) 
-    layer1 = nn.Sequential(*layers_1) 
-    layer2 = nn.Sequential(*layers_2) 
-    layer3 = nn.Sequential(*layers_3) 
-    layer4 = nn.Sequential(*layers_4)
-    return layer0,layer1,layer2,layer3,layer4
+
 
 def fix_bn(m):
     classname = m.__class__.__name__
@@ -204,7 +178,7 @@ class CST_SAM(nn.Module):
             self.text_features = self.cache_text_feature(args.possible_bg_names_path)
             torch.save(self.text_features, cached_text_features_path)
         else:
-            self.text_features = torch.load(cached_text_features_path)
+            self.text_features = torch.load(cached_text_features_path, map_location='cpu')
             print("text features loaded")
 
         self.set_train_mode()
@@ -369,14 +343,19 @@ class CST_SAM(nn.Module):
 
             # query_feats_all_stages = self.vlm_backbone.encode_image_all_stage(query_img)
 
-            query_feat = self.vlm_backbone.encode_image(query_img) # [4 197 512]
+            # query_feat = self.vlm_backbone.encode_image(query_img) # [4 197 512]
+            # query_feat = self.vlm_backbone.encode_image_all_stage(query_img) # [4 197 512]
+            query_feat, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(query_img) # [4 197 512], list: [4 197 768]
+            
+            
+            
             query_feat_norm = query_feat / query_feat.norm(dim=1, keepdim=True)
             bs = query_feat.shape[0]
 
             text_feature = []
             for i in range(bs):
                 text_feature.append(self.text_features[batch["fg_name"][i]])
-            text_feature = torch.stack(text_feature,dim=0) # b*21*512
+            text_feature = torch.stack(text_feature,dim=0).to(query_feat.device) # b*21*512
 
                 
 
@@ -488,7 +467,8 @@ class CST_SAM(nn.Module):
 
 
         renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(256,256), mode='bilinear', align_corners=False)
-        feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat,sparse_embeddings) # torch.Size([4, 256, 64, 64])
+        # feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat,sparse_embeddings) # torch.Size([4, 256, 64, 64])
+        feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, sparse_embeddings) # torch.Size([4, 256, 64, 64])
 
         query_sam_feats_1234 = [einops.rearrange(query_sam_feat, 'n c h w -> n h w c') for query_sam_feat in query_sam_feats_1234]
         

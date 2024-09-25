@@ -157,6 +157,7 @@ class PromptAlignment(nn.Module):
         self.spatial_norm = SpatialNorm(geometric_dim,query_dim)
         self.sparse_mlp = MLP(query_dim*2, query_dim//2, geometric_dim)
         self.dense_conv = nn.Conv2d(geometric_dim, geometric_dim, kernel_size=3, stride=1, padding=1)
+        self.alpha = nn.Parameter(torch.tensor(0.0))
 
 
     def forward(self, geometric_prompt, semantic_prompt, query_feat):
@@ -164,7 +165,8 @@ class PromptAlignment(nn.Module):
         adain_out = self.adain(query_feat, semantic_prompt) # 4 512 64 64
         sn_out = self.spatial_norm(geometric_prompt,adain_out) # 4 256 64 64
         sparse_prompt = self.sparse_mlp(semantic_prompt) # 4 256
-        dense_prompt = self.dense_conv(sn_out)+geometric_prompt # 4 256 64 64
+        # dense_prompt = self.dense_conv(sn_out)+geometric_prompt # 4 256 64 64
+        dense_prompt = self.dense_conv(sn_out) * self.alpha + geometric_prompt # 4 256 64 64
         return sparse_prompt, dense_prompt
 
  
