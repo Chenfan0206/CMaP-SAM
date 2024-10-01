@@ -37,7 +37,7 @@ def dice_loss(
 #     loss_dice = dice_loss(logit_mask, gt_mask, bsz)
 #     return loss_bce + loss_dice
 
-def compute_objective(logit_mask, gt_mask, ignore_region=None,bce_wright=0.5):
+def compute_objective(logit_mask, gt_mask, ignore_region=None,bce_weight=0.5):
     bsz = logit_mask.size(0)
     loss_bce = nn.BCEWithLogitsLoss(reduction="none")(logit_mask.squeeze(1), gt_mask.float())
     if ignore_region is not None:
@@ -49,4 +49,4 @@ def compute_objective(logit_mask, gt_mask, ignore_region=None,bce_wright=0.5):
         gt_mask = gt_mask * (1-ignore_region)
     loss_dice = dice_loss(logit_mask, gt_mask, bsz)
     
-    return bce_wright*loss_bce + (1-bce_wright)* loss_dice
+    return bce_weight*loss_bce + (1-bce_weight)* loss_dice

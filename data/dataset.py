@@ -57,13 +57,13 @@ class FSSDataset:
                 ]),
                 A.OneOf([
                     A.GaussNoise(var_limit=(10.0, 50.0), mean=0, p=0.2),
-                    A.IAAAdditiveGaussianNoise(loc=0, scale=(
-                        2.5500000000000003, 12.75), per_channel=False, p=0.2)
+                    A.Blur(blur_limit=3, p=0.2),
                 ]),
                 A.OneOf([
                     A.ShiftScaleRotate(
                         shift_limit=0.1, scale_limit=0.2, rotate_limit=45, p=0.2),
-                    A.ElasticTransform(alpha=1, sigma=50, alpha_affine=50, p=0.2)
+                    # A.ElasticTransform(alpha=1, sigma=50, alpha_affine=50, p=0.2)
+                    A.OpticalDistortion(distort_limit=0.2, shift_limit=0.2, p=0.2),
                 ]),
                 A.OneOf([
                     A.RGBShift(r_shift_limit=15, g_shift_limit=15, b_shift_limit=15, p=0.2),
