@@ -30,6 +30,12 @@ class DatasetPASCAL(Dataset):
 
         self.class_ids = self.build_class_ids()
         self.img_metadata = self.build_img_metadata()
+        
+        # chosen_id = 4
+        # self.img_metadata = [item for item in self.img_metadata if item[1] == chosen_id]
+
+
+
         self.img_metadata_classwise = self.build_img_metadata_classwise()
 
 
@@ -457,6 +463,7 @@ class DatasetPASCAL(Dataset):
         else:
             return class_ids_val
 
+    
     def build_img_metadata(self):
         def read_metadata(split, fold_id):
             fold_n_metadata = os.path.join(

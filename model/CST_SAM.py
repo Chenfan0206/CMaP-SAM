@@ -379,6 +379,12 @@ class CST_SAM(nn.Module):
             similarity = clip.clip_feature_surgery_batch(query_feat_norm, text_feature)
             similarity_map = clip.get_similarity_map(similarity[:, 1:, :], img_size) # b h w nt
             
+
+            # ## 原图
+            # original_unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> (b h) w c')  # rgb
+            # original_unnorm_img = cv2.cvtColor((original_unnorm_img.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
+
+
             # ## show similarity map and image in a figure
             # unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> b c h w nt', nt=similarity_map.shape[-1])  # rgb
             # unnorm_img_vis = einops.rearrange(unnorm_img, 'b c h w nt -> (b h) (nt w) c')
@@ -388,19 +394,37 @@ class CST_SAM(nn.Module):
             # similarity_map_vis = cv2.applyColorMap(similarity_map_vis, cv2.COLORMAP_JET) # bgr
             
             # vis = 0.4*unnorm_img_vis + 0.6*similarity_map_vis
+            # vis = np.concatenate([original_unnorm_img, vis], axis=1)
+
+
+            # ## 总共有22个w, 第一个是原图，需要增加一个可视化，把标号写上去，标号是["image", "fg", "bg_1"...."bg-20"  ]
+            # text = ["image"]
+            # text.extend(["fg"])
+            # text.extend([f"bg_{i}" for i in range(1,21)])
+            # text_vis = np.zeros((img_size[0], img_size[1]*22, 3), dtype=np.uint8)
+            # for i in range(22):
+            #     text_size = cv2.getTextSize(text[i], cv2.FONT_HERSHEY_SIMPLEX, 1.0, 1)[0]
+            #     text_x = (img_size[1] - text_size[0]) // 2 + i * img_size[1]
+            #     text_y = (img_size[0] + text_size[1]) // 2
+            #     cv2.putText(text_vis, text[i], (text_x,text_y), cv2.FONT_HERSHEY_SIMPLEX, 3, (255,255,255), 1, cv2.LINE_AA)
+
+            # vis = np.concatenate([text_vis, vis], axis=0)
+
             
-            # save_dir = 'logs/pascal/check_text_fg_bg'
+            # save_dir = 'logs/pascal/check_text_fg_bg/{}'.format(batch["fg_name"][0])
             # os.makedirs(save_dir,exist_ok=True)
             # # save_path = os.path.join(save_dir, f"CLIP_Surgery.jpg")
 
             # print(batch["query_name"])
+            # print(batch["fg_name"])
+            # # print(batch["possible_bg_names"])
             # save_path = os.path.join(save_dir, "{}_CLIP_Surgery.jpg".format(batch["query_name"][0]))
-            # cv2.imwrite(save_path, vis)
+            # cv2.imwrite(save_path, vis, [int(cv2.IMWRITE_JPEG_QUALITY), 10])
             # print(save_path)
             # exit()
             
             
-            
+
             ## support image
             support_imgs = torch.nn.functional.interpolate(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w'), size=img_size, mode='bilinear', align_corners=False)
             support_feats = self.vlm_backbone.encode_image(support_imgs) # [4 197 512]
