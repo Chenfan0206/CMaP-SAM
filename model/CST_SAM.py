@@ -389,12 +389,16 @@ class CST_SAM(nn.Module):
             
             # vis = 0.4*unnorm_img_vis + 0.6*similarity_map_vis
             
-            # save_dir = '20240912-vis'
+            # save_dir = 'logs/pascal/check_text_fg_bg'
             # os.makedirs(save_dir,exist_ok=True)
-            # save_path = os.path.join(save_dir, f"CLIP_Surgery.jpg")
+            # # save_path = os.path.join(save_dir, f"CLIP_Surgery.jpg")
+
+            # print(batch["query_name"])
+            # save_path = os.path.join(save_dir, "{}_CLIP_Surgery.jpg".format(batch["query_name"][0]))
             # cv2.imwrite(save_path, vis)
             # print(save_path)
-            # # exit()
+            # exit()
+            
             
             
             ## support image
