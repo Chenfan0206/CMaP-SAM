@@ -18,7 +18,7 @@ import numpy as np
 from segment_anything import sam_model_registry
 import torchvision
 from .cmp import CMP_module
-from .brided_side_tuning import BridgeSideTuning
+from .brided_side_tuning import BridgeSideTuning, Refiner
 import json
 import tqdm
 from typing import Dict, Tuple, List
@@ -170,6 +170,7 @@ class CST_SAM(nn.Module):
         
         self.cmp = CMP_module(args)
         self.bst = BridgeSideTuning()
+        self.refiner = Refiner(low_channels=64, inter_channels=16)
 
         md5 = calculate_md5_file(args.possible_bg_names_path)
         cached_text_features_path = args.possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
@@ -191,6 +192,7 @@ class CST_SAM(nn.Module):
         self.cmp.train()
         self.bst.train()
         self.bst.domain_branch.eval()
+        self.refiner.train()
 
     def set_val_mode(self):
         for module in self.children():
@@ -291,12 +293,14 @@ class CST_SAM(nn.Module):
         ) # [2 1 256 256] [2 1 256 256]
 
 
-        postprocess_masks_hq = [m_hq.clone() for m_hq in masks_hq]
-        for i in range(len(postprocess_masks_hq)):
-            # postprocess_masks_hq[i]= self.postprocess(output_masks=postprocess_masks_hq[i], ori_img_size=ori_img_size[i])
-            postprocess_masks_hq[i]= self.postprocess(output_masks=postprocess_masks_hq[i], ori_img_size=ori_size)
+        # postprocess_masks_hq = [m_hq.clone() for m_hq in masks_hq]
+        # for i in range(len(postprocess_masks_hq)):
+        #     # postprocess_masks_hq[i]= self.postprocess(output_masks=postprocess_masks_hq[i], ori_img_size=ori_img_size[i])
+        #     postprocess_masks_hq[i]= self.postprocess(output_masks=postprocess_masks_hq[i], ori_img_size=ori_size)
 
-        return postprocess_masks_hq
+        # return postprocess_masks_hq
+
+        return masks_hq
 
 
 
@@ -495,16 +499,23 @@ class CST_SAM(nn.Module):
 
 
         # renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(256,256), mode='bilinear', align_corners=False)
-        renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=img_size, mode='bilinear', align_corners=False)
+        # renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=img_size, mode='bilinear', align_corners=False)
+        
         # feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat,sparse_embeddings) # torch.Size([4, 256, 64, 64])
-        feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, sparse_embeddings) # torch.Size([4, 256, 64, 64])
+        feat, low_feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, sparse_embeddings) # torch.Size([4, 256, 64, 64])
 
         query_sam_feats_1234 = [einops.rearrange(query_sam_feat, 'n c h w -> n h w c') for query_sam_feat in query_sam_feats_1234]
         
-        logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings.unsqueeze(1),q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = sparse_embeddings)
+        logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings.unsqueeze(1),q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = sparse_embeddings)# 4 个 [1 1 256 256]
+        logits = torch.cat(logits, dim=0)
+
+        logits_refine = self.refiner(logits,low_feat)
+
+        logits =F.interpolate(logits, img_size, mode="bilinear", align_corners=False)
+        logits_refine = F.interpolate(logits_refine, img_size, mode="bilinear", align_corners=False)
 
 
-        return torch.cat(logits, dim=0)
+        return logits, logits_refine    
 
 
 

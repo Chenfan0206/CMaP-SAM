@@ -87,6 +87,8 @@ class BridgeSideTuning(nn.Module):
             x = self.domain_branch.relu(x)
             x = self.domain_branch.maxpool(x)
             x = self.domain_branch.layer1(x) # 4 128 64 64
+            _x = x
+            
 
         _all = []
         _all.append(x)
@@ -124,7 +126,24 @@ class BridgeSideTuning(nn.Module):
         sam_shape = feats1[0].shape[-2:]
         _all = [F.interpolate(x, size=sam_shape, mode='bilinear', align_corners=False) for x in _all]
         _all = torch.cat(_all, dim=1)
-        _all = self.final_conv(_all)
+        
 
-        return feats1[-1]+ self.alpha * _all
+        return feats1[-1]+ self.alpha * self.final_conv(_all), _x
 
+
+
+class Refiner(nn.Module):
+    def __init__(self, low_channels=64, inter_channels=16):
+        super().__init__()
+        self.low_channels = low_channels
+        self.inter_channels = inter_channels
+        self.low_conv = nn.Conv2d(low_channels, inter_channels, kernel_size=3, padding=1, bias=True,groups=low_channels//4)
+        self.logits_conv = nn.Conv2d(1, self.inter_channels, kernel_size=3, padding=1, bias=True)
+        self.final_conv = nn.Conv2d(inter_channels*2+1, 1, kernel_size=3, padding=1, bias=True)
+    
+    def forward(self, x, low_features):
+        _x = self.logits_conv(x)
+        low_features = self.low_conv(low_features)
+        _x = torch.cat([x,_x, low_features], dim=1)
+        _x = self.final_conv(_x)
+        return _x
