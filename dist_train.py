@@ -92,9 +92,9 @@ def train(accelerator, args, epoch, model, ema_model, dataloader, optimizer, sch
             if accelerator.sync_gradients:
                 accelerator.clip_grad_norm_(model.parameters(), args.max_grad_norm)
             optimizer.step()
-            if epoch > 0:
-                ema_model.update()
-            # ema_model.update()
+            # if epoch > 0:
+            #     ema_model.update()
+            ema_model.update()
             scheduler.step()
 
             area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)

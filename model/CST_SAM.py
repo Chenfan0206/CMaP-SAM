@@ -494,7 +494,8 @@ class CST_SAM(nn.Module):
             # query_sam_feats 是一个list，里面有4个tensor，每个tensor的shape是[B, 256, 64, 64]
 
 
-        renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(256,256), mode='bilinear', align_corners=False)
+        # renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(256,256), mode='bilinear', align_corners=False)
+        renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=img_size, mode='bilinear', align_corners=False)
         # feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat,sparse_embeddings) # torch.Size([4, 256, 64, 64])
         feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, sparse_embeddings) # torch.Size([4, 256, 64, 64])
 
