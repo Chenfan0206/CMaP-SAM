@@ -18,7 +18,7 @@ import numpy as np
 from segment_anything import sam_model_registry
 import torchvision
 from .cmp import CMP_module
-from .brided_side_tuning import BridgeSideTuning, Refiner
+from .brided_side_tuning import BridgeSideTuning, Refiner_multistage
 import json
 import tqdm
 from typing import Dict, Tuple, List
@@ -170,7 +170,9 @@ class CST_SAM(nn.Module):
         
         self.cmp = CMP_module(args)
         self.bst = BridgeSideTuning()
-        self.refiner = Refiner(low_channels=64, inter_channels=16)
+        # self.refiner = Refiner(low_channels=64, inter_channels=16)
+        self.refiner = Refiner_multistage(low_channels=[24, 32], inter_channels=16)
+
 
         md5 = calculate_md5_file(args.possible_bg_names_path)
         cached_text_features_path = args.possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
@@ -193,6 +195,7 @@ class CST_SAM(nn.Module):
         self.bst.train()
         self.bst.domain_branch.eval()
         self.refiner.train()
+    
 
     def set_val_mode(self):
         for module in self.children():
@@ -509,13 +512,16 @@ class CST_SAM(nn.Module):
         logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings.unsqueeze(1),q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = sparse_embeddings)# 4 个 [1 1 256 256]
         logits = torch.cat(logits, dim=0)
 
-        logits_refine = self.refiner(logits,low_feat)
+        logits_refine = self.refiner(logits,low_feat) # 4 1 256 256
+        logits_refine = [F.interpolate(logit, size=img_size, mode="bilinear", align_corners=False) for logit in logits_refine]
 
         logits =F.interpolate(logits, img_size, mode="bilinear", align_corners=False)
-        logits_refine = F.interpolate(logits_refine, img_size, mode="bilinear", align_corners=False)
 
+        tmp = []
+        tmp.append(logits)
+        tmp.extend(logits_refine)
 
-        return logits, logits_refine    
+        return tmp
 
 
 

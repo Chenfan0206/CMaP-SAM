@@ -78,7 +78,10 @@ def train(accelerator, args, epoch, model, ema_model, dataloader, optimizer, sch
             batch = utils.to_accelerator(batch, accelerator)
             # logit_mask= model(batch, training=True)
 
-            _logit_mask, logit_mask= model(batch, training=True)
+            # _logit_mask, logit_mask= model(batch, training=True)
+            logit_masks= model(batch, training=True)
+            logit_mask = logit_masks[-1]
+
 
 
             pred_mask = torch.sigmoid(logit_mask) > 0.5
@@ -90,11 +93,11 @@ def train(accelerator, args, epoch, model, ema_model, dataloader, optimizer, sch
                     os.makedirs(vis_dir, exist_ok=True)
                     visualize(batch, pred_mask, vis_dir, epoch, idx)
 
-            loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-            loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-
-            sam_weight = 0.3
-            loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
+            loss = 0.
+            weights = [0.2, 0.3, 0.5]
+            for weight, logit_mask in zip(weights, logit_masks):
+                loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
+  
             
             
             optimizer.zero_grad()
@@ -212,6 +215,7 @@ if __name__ == '__main__':
 
     cmp_trainable_num = 0
     bst_trainable_num = 0
+    bst_fixed_num = 0
     sam_trainable_num = 0
     refiner_trainable_num = 0
     sam_fixed_num = 0
@@ -233,6 +237,8 @@ if __name__ == '__main__':
                 sam_fixed_num += n_param
             if name.startswith('vlm'):
                 vlm_fixed_num += n_param
+            if name.startswith('bst'):
+                bst_fixed_num += n_param
 
         # if name.startswith('sam') and p.requires_grad:
         #     print(name, p.size())
@@ -251,6 +257,7 @@ if __name__ == '__main__':
         Logger.info("-----------"*5)
         Logger.info("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
         Logger.info("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
+        Logger.info("bst_fixed_num: {} M".format(bst_fixed_num/1e6))
         Logger.info("-----------"*5)
         Logger.info("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
         Logger.info('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
@@ -298,15 +305,23 @@ if __name__ == '__main__':
                     batch = utils.to_accelerator(batch, accelerator)
                     with torch.no_grad():
                         # logit_mask= model(batch, training=False)
-                        _logit_mask, logit_mask= model(batch, training=False)
+                        # _logit_mask, logit_mask= model(batch, training=False)
+                        logit_masks= model(batch, training=False)
+                        logit_mask = logit_masks[-1]
                         pred_mask = torch.sigmoid(logit_mask) > 0.5
                         pred_mask = pred_mask.float()
                         # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                        loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                        loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                        # loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                        # loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
 
-                        sam_weight = 0.3
-                        loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
+                        # sam_weight = 0.3
+                        # loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
+
+
+                        loss = 0.
+                        weights = [0.2, 0.3, 0.5]
+                        for weight, logit_mask in zip(weights, logit_masks):
+                            loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
 
                 
             if accelerator.is_main_process:
@@ -386,14 +401,21 @@ if __name__ == '__main__':
                 batch = utils.to_accelerator(batch, accelerator)
                 with torch.no_grad():
                     # logit_mask= model(batch, training=False)
-                    _logit_mask, logit_mask= model(batch, training=False)
+                    # _logit_mask, logit_mask= model(batch, training=False)
+                    logit_masks= model(batch, training=False)
+                    logit_mask = logit_masks[-1]
                     pred_mask = torch.sigmoid(logit_mask) > 0.5
                     pred_mask = pred_mask.float()
                     # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                    loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                    loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                    sam_weight = 0.3
-                    loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
+                    # loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                    # loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                    # sam_weight = 0.3
+                    # loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
+
+                    loss = 0.
+                    weights = [0.2, 0.3, 0.5]
+                    for weight, logit_mask in zip(weights, logit_masks):
+                        loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
 
             if accelerator.is_main_process:
                 if idx % 50 == 0:
