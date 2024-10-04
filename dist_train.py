@@ -11,7 +11,7 @@ from common.logger import Logger, AverageMeter
 from common.evaluation import Evaluator
 from common import utils
 from data.dataset import FSSDataset
-from common.loss import compute_objective
+from common.loss import compute_objective, compute_objective_multistage, ensemble_logits
 from model.CST_SAM import CST_SAM, unnorm
 from segment_anything import sam_model_registry
 from model.clip import clip
@@ -80,8 +80,10 @@ def train(accelerator, args, epoch, model, ema_model, dataloader, optimizer, sch
 
             # _logit_mask, logit_mask= model(batch, training=True)
             logit_masks= model(batch, training=True)
-            logit_mask = logit_masks[-1]
 
+            # logit_mask = logit_masks[-1]
+            # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
+            logit_mask = ensemble_logits(logit_masks)
 
 
             pred_mask = torch.sigmoid(logit_mask) > 0.5
@@ -93,11 +95,11 @@ def train(accelerator, args, epoch, model, ema_model, dataloader, optimizer, sch
                     os.makedirs(vis_dir, exist_ok=True)
                     visualize(batch, pred_mask, vis_dir, epoch, idx)
 
-            loss = 0.
-            weights = [0.2, 0.3, 0.5]
-            for weight, logit_mask in zip(weights, logit_masks):
-                loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
-  
+            # loss = 0.
+            # weights = [0.2, 0.3, 0.5]
+            # for weight, logit_mask in zip(weights, logit_masks):
+            #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
+            loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
             
             
             optimizer.zero_grad()
@@ -150,6 +152,7 @@ if __name__ == '__main__':
     parser.add_argument('--vlm_backbone_type', type=str, default='ViT-B/16', choices=['RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
+    parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
 
     parser.add_argument("--max_grad_norm", default=1.0, type=float, help="Max gradient norm.")
 
@@ -307,7 +310,10 @@ if __name__ == '__main__':
                         # logit_mask= model(batch, training=False)
                         # _logit_mask, logit_mask= model(batch, training=False)
                         logit_masks= model(batch, training=False)
-                        logit_mask = logit_masks[-1]
+                        # logit_mask = logit_masks[-1]
+                        # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
+                        logit_mask = ensemble_logits(logit_masks)
+
                         pred_mask = torch.sigmoid(logit_mask) > 0.5
                         pred_mask = pred_mask.float()
                         # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
@@ -318,10 +324,11 @@ if __name__ == '__main__':
                         # loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
 
 
-                        loss = 0.
-                        weights = [0.2, 0.3, 0.5]
-                        for weight, logit_mask in zip(weights, logit_masks):
-                            loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
+                        # loss = 0.
+                        # weights = [0.2, 0.3, 0.5]
+                        # for weight, logit_mask in zip(weights, logit_masks):
+                        #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
+                        loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
 
                 
             if accelerator.is_main_process:
@@ -403,7 +410,10 @@ if __name__ == '__main__':
                     # logit_mask= model(batch, training=False)
                     # _logit_mask, logit_mask= model(batch, training=False)
                     logit_masks= model(batch, training=False)
-                    logit_mask = logit_masks[-1]
+                    # logit_mask = logit_masks[-1]
+                    # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
+                    logit_mask = ensemble_logits(logit_masks)
+
                     pred_mask = torch.sigmoid(logit_mask) > 0.5
                     pred_mask = pred_mask.float()
                     # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
@@ -412,10 +422,11 @@ if __name__ == '__main__':
                     # sam_weight = 0.3
                     # loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
 
-                    loss = 0.
-                    weights = [0.2, 0.3, 0.5]
-                    for weight, logit_mask in zip(weights, logit_masks):
-                        loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
+                    # loss = 0.
+                    # weights = [0.2, 0.3, 0.5]
+                    # for weight, logit_mask in zip(weights, logit_masks):
+                    #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
+                    loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
 
             if accelerator.is_main_process:
                 if idx % 50 == 0:

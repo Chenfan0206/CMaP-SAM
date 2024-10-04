@@ -169,9 +169,14 @@ class CST_SAM(nn.Module):
         self.sam_model.mask_decoder = MaskDecoderHQ(sam_type, self.sam_model.mask_decoder.state_dict()) # original mask decoder 的参数不训练，新增加的是可训练的
         
         self.cmp = CMP_module(args)
-        self.bst = BridgeSideTuning()
+        self.bst = BridgeSideTuning(args=args)
         # self.refiner = Refiner(low_channels=64, inter_channels=16)
-        self.refiner = Refiner_multistage(low_channels=[24, 32], inter_channels=16)
+        if args.bst_backbone_type == "RN18":
+            self.refiner = Refiner_multistage(low_channels=[64], inter_channels=16)
+        if args.bst_backbone_type == "EB0":
+            self.refiner = Refiner_multistage(low_channels=[24, 32], inter_channels=16)
+        if args.bst_backbone_type == "MBV4m":
+            self.refiner = Refiner_multistage(low_channels=[256, 512], inter_channels=64)
 
 
         md5 = calculate_md5_file(args.possible_bg_names_path)

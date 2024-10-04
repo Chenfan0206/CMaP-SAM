@@ -42,24 +42,33 @@ class AdaIN(nn.Module):
 
 
 class BridgeSideTuning(nn.Module):
-    def __init__(self, ):
+    def __init__(self,args):
         super().__init__()
 
         ## clip dim, 512, sparse_dim 256, dense_dim 256
 
-        self.domain_branch = EfficientNet.from_pretrained('efficientnet-b0')
+        self.args = args
 
-        # self.domain_branch = torchvision.models.resnet18(pretrained=True)
-        # del self.domain_branch.fc 
-        # del self.domain_branch.avgpool
+        if args.bst_backbone_type == "EB0":
+            self.domain_branch = EfficientNet.from_pretrained('efficientnet-b0')
+            dims = [32, 24, 40, 80]
+        
+        if args.bst_backbone_type == "RN18":
+            self.domain_branch = torchvision.models.resnet18(pretrained=True)
+            del self.domain_branch.fc 
+            del self.domain_branch.avgpool
+            dims = [64, 128, 256, 512]
+        if args.bst_backbone_type == "MBV4m":
+            import timm
+            self.domain_branch = timm.create_model('mobilenetv4_hybrid_medium.e200_r256_in12k_ft_in1k',pretrained=True,num_classes=0,features_only=True)  # remove classifier nn.Linear)
+            dims = [64, 128, 256, 512]
+
+
         for p in self.domain_branch.parameters(): 
             p.requires_grad = False
         self.domain_branch.eval()
 
-        # dims = [64, 128, 256, 512]
-        dims = [32, 24, 40, 80]
         dims1 = [256, 256, 256, 256] # sam
-        # dims2 = [512, 512, 512, 512]
         dims2 = [768, 768, 768, 768] # clip
         
 
@@ -72,29 +81,14 @@ class BridgeSideTuning(nn.Module):
                     nn.Conv2d(dim+dim1+dim2, dim, kernel_size=3, padding=1, bias=True),
                     LayerNorm2d(dim)
             ))
-            # self.adains.append(AdaIN(dim, 2*dims1[0]))
             self.adains.append(AdaIN(dim, dims1[0]))
 
-        
-        self.final_conv = nn.Conv2d(sum(dims), 256, kernel_size=3, padding=1, bias=True)
+        self.final_conv = nn.Conv2d(sum(dims), 256, kernel_size=3, padding=1, bias=True,groups=8)
         self.alpha = nn.Parameter(torch.tensor(0.0))
 
     
 
-    def forward(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
-
-        for idx in range(len(feat2)):
-            side = int(feat2[idx][:, 1:, :].shape[1] ** 0.5)
-            feat2[idx] = einops.rearrange(feat2[idx][:, 1:, :], 'b (h w) c -> b c h w',h=side)
-        
-        # with torch.no_grad():
-        #     x = self.domain_branch.conv1(x)
-        #     x = self.domain_branch.bn1(x)
-        #     x = self.domain_branch.relu(x)
-        #     x = self.domain_branch.maxpool(x)
-        #     x = self.domain_branch.layer1(x) # 4 128 64 64
-        #     _x = x
-        
+    def forward_EB0(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
         intermediate = []
         with torch.no_grad():
             # Stem
@@ -105,8 +99,6 @@ class BridgeSideTuning(nn.Module):
             _all = []
             _all.append(x)
             intermediate.append(x)
-
-
 
         x_shape = x.shape[-2:]
         x = torch.cat([x, F.interpolate(feats1[0], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[0], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
@@ -140,8 +132,83 @@ class BridgeSideTuning(nn.Module):
         _all = torch.cat(_all, dim=1)
         _all = feats1[-1]+ self.alpha * self.final_conv(_all)
 
-
         return _all, intermediate
+
+
+
+
+    def forward_RN18(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
+        with torch.no_grad():
+            x = self.domain_branch.conv1(x)
+            x = self.domain_branch.bn1(x)
+            x = self.domain_branch.relu(x)
+            x = self.domain_branch.maxpool(x)
+            x = self.domain_branch.layer1(x) # 4 128 64 64
+            _x = x
+        
+        _all = []
+        _all.append(x)
+        x_shape = x.shape[-2:]
+        x = torch.cat([x, F.interpolate(feats1[0], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[0], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = self.necks[0](x)
+        x = self.adains[0](x, sparse_embeddings)
+        
+        x = self.domain_branch.layer2(x)
+        _all.append(x)
+        x_shape = x.shape[-2:]
+        x = torch.cat([x, F.interpolate(feats1[1], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[1], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = self.necks[1](x)
+        x = self.adains[1](x, sparse_embeddings)
+
+        x = self.domain_branch.layer3(x)
+        _all.append(x)
+        x_shape = x.shape[-2:]
+        x = torch.cat([x, F.interpolate(feats1[2], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[2], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = self.necks[2](x)
+        x = self.adains[2](x, sparse_embeddings)
+
+        x = self.domain_branch.layer4(x)
+        _all.append(x)
+        x_shape = x.shape[-2:]
+        x = torch.cat([x, F.interpolate(feats1[3], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[3], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = self.necks[3](x)
+        x = self.adains[3](x, sparse_embeddings)
+        
+        sam_shape = feats1[0].shape[-2:]
+        _all = [F.interpolate(x, size=sam_shape, mode='bilinear', align_corners=False) for x in _all]
+        _all = torch.cat(_all, dim=1)
+        
+
+        return feats1[-1]+ self.alpha * self.final_conv(_all), [_x]
+        
+
+
+    def forward_MBV4m(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
+
+        print("MBV4m")
+        output = self.domain_branch(x)
+        for o in output:
+            print(o.shape)
+        exit()
+
+
+    def forward(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
+
+        for idx in range(len(feat2)):
+            side = int(feat2[idx][:, 1:, :].shape[1] ** 0.5)
+            feat2[idx] = einops.rearrange(feat2[idx][:, 1:, :], 'b (h w) c -> b c h w',h=side)
+        
+        if self.args.bst_backbone_type == "EB0":
+            return self.forward_EB0(x, feats1, feat2, sparse_embeddings)
+        
+        if self.args.bst_backbone_type == "RN18":
+            return self.forward_RN18(x, feats1, feat2, sparse_embeddings)
+        
+        if self.args.bst_backbone_type == "MBV4m":
+            return self.forward_MBV4m(x, feats1, feat2, sparse_embeddings)
+
+
+
 
 
 

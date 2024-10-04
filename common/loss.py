@@ -50,3 +50,38 @@ def compute_objective(logit_mask, gt_mask, ignore_region=None,bce_weight=0.5):
     loss_dice = dice_loss(logit_mask, gt_mask, bsz)
     
     return bce_weight*loss_bce + (1-bce_weight)* loss_dice
+
+
+def compute_objective_multistage(logit_masks, gt_mask, ignore_region=None,bce_weight=0.5):
+    if len(logit_masks) == 1:
+        return compute_objective(logit_masks[0], gt_mask, ignore_region, bce_weight)
+    if len(logit_masks) == 2:
+        weights = [0.4, 0.6]
+        loss = 0.
+        for weight, logit_mask in zip(weights, logit_masks):
+            loss += weight * compute_objective(logit_mask, gt_mask, ignore_region, bce_weight)
+        return loss
+    if len(logit_masks) == 3:
+        weights = [0.2, 0.3, 0.5]
+        loss = 0.
+        for weight, logit_mask in zip(weights, logit_masks):
+            loss += weight * compute_objective(logit_mask, gt_mask, ignore_region, bce_weight)
+        return loss
+
+
+def ensemble_logits(logit_masks):
+    if len(logit_masks) == 1:
+        return logit_masks[0]
+    if len(logit_masks) == 2:
+        weights = [0.4, 0.6]
+        logit_mask = 0
+        for weight, logit in zip(weights, logit_masks):
+            logit_mask += weight * logit
+        return logit_mask
+    if len(logit_masks) == 3:
+        weights = [0.2, 0.3, 0.5]
+        logit_mask = 0
+        for weight, logit in zip(weights, logit_masks):
+            logit_mask += weight * logit
+        return logit_mask
+    
