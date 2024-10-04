@@ -176,7 +176,7 @@ class CST_SAM(nn.Module):
         if args.bst_backbone_type == "EB0":
             self.refiner = Refiner_multistage(low_channels=[24, 32], inter_channels=16)
         if args.bst_backbone_type == "MBV4m":
-            self.refiner = Refiner_multistage(low_channels=[256, 512], inter_channels=64)
+            self.refiner = Refiner_multistage(low_channels=[48, 32], inter_channels=16)
 
 
         md5 = calculate_md5_file(args.possible_bg_names_path)
@@ -532,10 +532,7 @@ class CST_SAM(nn.Module):
 
 
             
-            
-            
-
-
+    
 
         
         ## support的视觉原型

@@ -61,7 +61,7 @@ class BridgeSideTuning(nn.Module):
         if args.bst_backbone_type == "MBV4m":
             import timm
             self.domain_branch = timm.create_model('mobilenetv4_hybrid_medium.e200_r256_in12k_ft_in1k',pretrained=True,num_classes=0,features_only=True)  # remove classifier nn.Linear)
-            dims = [64, 128, 256, 512]
+            dims = [32, 48, 80, 160]
 
 
         for p in self.domain_branch.parameters(): 
@@ -185,11 +185,45 @@ class BridgeSideTuning(nn.Module):
 
     def forward_MBV4m(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
 
-        print("MBV4m")
-        output = self.domain_branch(x)
-        for o in output:
-            print(o.shape)
-        exit()
+        # print("MBV4m")
+        # output = self.domain_branch(x)
+        # for o in output:
+        #     print(o.shape)
+        
+
+        with torch.no_grad():
+            x = self.domain_branch.conv_stem(x)
+            x = self.domain_branch.bn1(x)
+            
+            _all = []
+            _all.append(x)
+            intermediate = []
+            intermediate.append(x)
+        
+        x_shape = x.shape[-2:]
+        x = torch.cat([x, F.interpolate(feats1[0], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[0], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+        x = self.necks[0](x)
+        x = self.adains[0](x, sparse_embeddings)
+
+        neck_idx = 1
+        for idx, block in enumerate(self.domain_branch.blocks):
+            with torch.no_grad():
+                x = block(x)
+            if x.size(2) >= 256:
+                intermediate.append(x)
+            _all.append(x)
+            x_shape = x.shape[-2:]
+            x = torch.cat([x, F.interpolate(feats1[neck_idx], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[neck_idx], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
+            x = self.necks[neck_idx](x)
+            x = self.adains[neck_idx](x, sparse_embeddings)
+            neck_idx += 1
+            if neck_idx == 4:
+                break
+        sam_shape = feats1[0].shape[-2:]
+        _all = [F.interpolate(x, size=sam_shape, mode='bilinear', align_corners=False) for x in _all]
+        _all = torch.cat(_all, dim=1)
+        _all = feats1[-1]+ self.alpha * self.final_conv(_all)
+        return _all, intermediate
 
 
     def forward(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
@@ -217,7 +251,7 @@ class Refiner(nn.Module):
         super().__init__()
         self.low_channels = low_channels
         self.inter_channels = inter_channels
-        self.low_conv = nn.Conv2d(low_channels, inter_channels, kernel_size=3, padding=1, bias=True,groups=8)
+        self.low_conv = nn.Conv2d(low_channels, inter_channels, kernel_size=3, padding=1, bias=True,groups=4)
         self.logits_conv = nn.Conv2d(1, self.inter_channels, kernel_size=3, padding=1, bias=True)
         self.final_conv = nn.Conv2d(inter_channels*2+1, 1, kernel_size=3, padding=1, bias=True)
     
