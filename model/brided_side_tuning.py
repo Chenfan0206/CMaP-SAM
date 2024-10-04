@@ -245,23 +245,52 @@ class BridgeSideTuning(nn.Module):
 
 
 
+class SpatialNorm(nn.Module):
+    """
+    Spatially conditioned normalization as defined in https://arxiv.org/abs/2209.09002
+    """
+
+    def __init__(
+        self,
+        f_channels,
+        zq_channels,
+    ):
+        super().__init__()
+        self.norm_layer = nn.GroupNorm(num_channels=f_channels, num_groups=32, eps=1e-6, affine=True)
+        self.conv_y = nn.Conv2d(zq_channels, f_channels, kernel_size=3, stride=1, padding=1)
+        self.conv_b = nn.Conv2d(zq_channels, f_channels, kernel_size=3, stride=1, padding=1)
+
+    def forward(self, f, zq):
+        f_size = f.shape[-2:]
+        zq = F.interpolate(zq, size=f_size, mode="bilinear", align_corners=False)
+        norm_f = self.norm_layer(f)
+        new_f = norm_f * self.conv_y(zq) + self.conv_b(zq)
+        return new_f
+
+
 
 class Refiner(nn.Module):
     def __init__(self, low_channels=64, inter_channels=16):
         super().__init__()
-        self.low_channels = low_channels
-        self.inter_channels = inter_channels
-        self.low_conv = nn.Conv2d(low_channels, inter_channels, kernel_size=3, padding=1, bias=True,groups=4)
-        self.logits_conv = nn.Conv2d(1, self.inter_channels, kernel_size=3, padding=1, bias=True)
-        self.final_conv = nn.Conv2d(inter_channels*2+1, 1, kernel_size=3, padding=1, bias=True)
+        # self.low_channels = low_channels
+        # self.inter_channels = inter_channels
+        # self.low_conv = nn.Conv2d(low_channels, inter_channels, kernel_size=3, padding=1, bias=True,groups=4)
+        # self.logits_conv = nn.Conv2d(1, self.inter_channels, kernel_size=3, padding=1, bias=True)
+        # self.final_conv = nn.Conv2d(inter_channels*2+1, 1, kernel_size=3, padding=1, bias=True)
+        self.increase_dim = nn.Conv2d(1, inter_channels, kernel_size=3, padding=1, bias=True)
+        self.norm_layer = nn.GroupNorm(num_channels=inter_channels, num_groups=4, eps=1e-6, affine=True)
+        self.conv_y = nn.Conv2d(low_channels, inter_channels, kernel_size=3, padding=1, bias=True)
+        self.conv_b = nn.Conv2d(low_channels, inter_channels, kernel_size=3, padding=1, bias=True)
+        self.reduce_dim = nn.Conv2d(inter_channels+1, 1, kernel_size=3, padding=1, bias=True)
     
     def forward(self, x, low_features):
         feature_shape = low_features.shape[-2:]
         x = F.interpolate(x, size=feature_shape, mode='bilinear', align_corners=False)
-        _x = self.logits_conv(x)
-        low_features = self.low_conv(low_features)
-        _x = torch.cat([x,_x, low_features], dim=1)
-        _x = self.final_conv(_x)
+        _x = self.increase_dim(x)
+        _x = self.norm_layer(_x)
+        _x = _x * self.conv_y(low_features) + self.conv_b(low_features)
+        _x = torch.cat([_x, x], dim=1)
+        _x = self.reduce_dim(_x)
         return _x
 
 class Refiner_multistage(nn.Module):
