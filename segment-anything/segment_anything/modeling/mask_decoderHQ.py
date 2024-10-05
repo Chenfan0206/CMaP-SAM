@@ -87,6 +87,8 @@ class MaskDecoderHQ(MaskDecoder):
             LayerNorm2d(transformer_dim // 4),
             nn.GELU(),
             nn.Conv2d(transformer_dim // 4, transformer_dim // 8, 3, 1, 1))
+        
+        self.dim_reducer = nn.Linear(1024, 256)
 
     def train(self, mode: bool = True):
         # set train status for this class: disable all but the prompt-related modules
@@ -144,11 +146,13 @@ class MaskDecoderHQ(MaskDecoder):
         batch_size = len(image_embeddings)
         masks_sam_batch, masks_hq_batch = [], [] 
 
+        hq_token_weight=self.dim_reducer(hq_token_weight)
+
         for i_batch in range(batch_size):
             masks, iou_preds = self.predict_masks(
                 image_embeddings=image_embeddings[i_batch].unsqueeze(0),
                 image_pe=image_pe[i_batch],
-                sparse_prompt_embeddings=sparse_prompt_embeddings[i_batch],
+                sparse_prompt_embeddings=sparse_prompt_embeddings[i_batch], # 1 49 256
                 dense_prompt_embeddings=dense_prompt_embeddings[i_batch],
                 hq_feature=hq_features[i_batch].unsqueeze(0),
                 # hq_token_weight=hq_token_weight
@@ -178,7 +182,7 @@ class MaskDecoderHQ(MaskDecoder):
             self,
             image_embeddings: torch.Tensor,
             image_pe: torch.Tensor,
-            sparse_prompt_embeddings: torch.Tensor,
+            sparse_prompt_embeddings: torch.Tensor,# 1 49 256
             dense_prompt_embeddings: torch.Tensor,
             hq_feature: torch.Tensor,
             hq_token_weight: torch.Tensor = None
@@ -187,9 +191,9 @@ class MaskDecoderHQ(MaskDecoder):
 
         if hq_token_weight is None:
             hq_token_weight = self.hf_token.weight
-        output_tokens = torch.cat([self.iou_token.weight, self.mask_tokens.weight, hq_token_weight], dim=0)
-        output_tokens = output_tokens.unsqueeze(0).expand(sparse_prompt_embeddings.size(0), -1, -1)
-        tokens = torch.cat((output_tokens, sparse_prompt_embeddings), dim=1)
+        output_tokens = torch.cat([self.iou_token.weight, self.mask_tokens.weight, hq_token_weight], dim=0) # 6 256
+        output_tokens = output_tokens.unsqueeze(0).expand(sparse_prompt_embeddings.size(0), -1, -1) # 1 6 256
+        tokens = torch.cat((output_tokens, sparse_prompt_embeddings), dim=1) # 1 55 256
 
         # Expand per-image data in batch direction to be per-mask
         src = torch.repeat_interleave(image_embeddings, tokens.shape[0], dim=0)

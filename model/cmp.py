@@ -1,8 +1,44 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import numpy as np
+import cv2
 
+# sm shape N_t
+def similarity_map_to_points(sm, shape, t=0.8, down_sample=2):
+    sm = sm[0]
+    side = sm.shape[-1]
+    sm = sm.reshape(1, 1, side, side)
 
+    # down sample to smooth results
+    down_side = side // down_sample
+    sm = torch.nn.functional.interpolate(sm, (down_side, down_side), mode='bilinear')[0, 0, :, :]
+    h, w = sm.shape
+    sm = sm.reshape(-1)
+
+    sm = (sm - sm.min()) / (sm.max() - sm.min())
+    rank = sm.sort(0)[1]
+    scale_h = float(shape[0]) / h
+    scale_w = float(shape[1]) / w
+
+    num = min((sm >= t).sum(), sm.shape[0] // 2)
+    labels = np.ones(num * 2).astype('uint8')
+    labels[num:] = 0
+    points = []
+
+    # positives
+    for idx in rank[-num:]:
+        x = min((idx % w + 0.5) * scale_w, shape[1] - 1) # +0.5 to center
+        y = min((idx // w + 0.5) * scale_h, shape[0] - 1)
+        points.append([int(x.item()), int(y.item())])
+
+    # negatives
+    for idx in rank[:num]:
+        x = min((idx % w + 0.5) * scale_w, shape[1] - 1)
+        y = min((idx // w + 0.5) * scale_h, shape[0] - 1)
+        points.append([int(x.item()), int(y.item())])
+
+    return points, labels
 
 
 class LayerNorm2d(nn.Module):
@@ -50,7 +86,7 @@ class MLP(nn.Module):
 
 
 class SideAdapter2D(nn.Module):
-    def __init__(self, vlm_dim=512,sparse_dim=256,dense_dim=256):
+    def __init__(self, sparse_dim=256,dense_dim=256):
         super().__init__()
 
         ## clip dim, 512, sparse_dim 256, dense_dim 256
@@ -84,17 +120,14 @@ class SideAdapter2D(nn.Module):
             nn.Conv2d(self.adapter_inner_dim, self.dense_dim , kernel_size=3, padding=1, bias=False),
         )
         
-        self.alpha = nn.Parameter(torch.tensor(0.0))
+        self.alpha = nn.Parameter(torch.zeros(self.dense_dim))
 
     
 
-    def forward(self, fg_masks, bg_masks, sam_mask_encoder):
+    def forward(self, fg_masks, bg_masks, dense_embeddings):
 
         fg_mean = fg_masks.mean(dim=1, keepdim=True)
         fg_mean = torch.nn.functional.interpolate(fg_mean, size=(256,256), mode='bilinear', align_corners=False)
-
-        with torch.no_grad():
-            out = sam_mask_encoder(fg_mean)
 
         fg_variance = fg_masks.var(dim=1, keepdim=True)
         bg_mean = bg_masks.mean(dim=1, keepdim=True)
@@ -109,10 +142,11 @@ class SideAdapter2D(nn.Module):
         fg_variance = self.fg_variance_conv(fg_variance)
         bg_variance = self.bg_variance_conv(bg_variance)
         bg_mean = self.bg_mean_conv(bg_mean)
-        
-        out = out + self.adapter(torch.cat([fg_mean, fg_variance, bg_variance, bg_mean], dim=1))*self.alpha
 
-        return out
+
+        dense_embeddings = dense_embeddings + self.adapter(torch.cat([fg_mean, fg_variance, bg_variance, bg_mean], dim=1)) * self.alpha[None,:,None,None]
+
+        return dense_embeddings
 
 
 
@@ -160,26 +194,66 @@ class AdaIN(nn.Module):
 
 
 
-class PromptAlignment(nn.Module):
+class DenseEncahnce(nn.Module):
     def __init__(self,semantic_dim, geometric_dim, query_dim):
         super().__init__()
+
+        self.adapter_of_mask_encoder = SideAdapter2D(sparse_dim=256,dense_dim=256)
+
         self.adain = AdaIN(query_dim, semantic_dim)
         self.spatial_norm = SpatialNorm(geometric_dim,query_dim)
         self.sparse_mlp = MLP(query_dim*2, query_dim//2, geometric_dim)
         self.dense_conv = nn.Conv2d(geometric_dim, geometric_dim, kernel_size=3, stride=1, padding=1)
-        self.alpha = nn.Parameter(torch.tensor(0.0))
+        self.alpha = nn.Parameter(torch.zeros(geometric_dim))
 
 
-    def forward(self, geometric_prompt, semantic_prompt, query_feat):
+    # def forward(self, geometric_prompt, semantic_prompt, query_feat):
+    #     query_feat = torch.nn.functional.interpolate(query_feat, size=(64,64), mode='bilinear', align_corners=False)
+    #     adain_out = self.adain(query_feat, semantic_prompt) # 4 512 64 64
+    #     sn_out = self.spatial_norm(geometric_prompt,adain_out) # 4 256 64 64
+    #     sparse_prompt = self.sparse_mlp(semantic_prompt) # 4 256
+    #     # dense_prompt = self.dense_conv(sn_out)+geometric_prompt # 4 256 64 64
+    #     dense_prompt = self.dense_conv(sn_out) * self.alpha + geometric_prompt # 4 256 64 64
+    #     return sparse_prompt, dense_prompt
+
+    def forward(self, dense_embeddings,fg_mask, bg_mask, da_prompt, query_feat):
+        dense_embeddings = self.adapter_of_mask_encoder(fg_mask, bg_mask, dense_embeddings)
         query_feat = torch.nn.functional.interpolate(query_feat, size=(64,64), mode='bilinear', align_corners=False)
-        adain_out = self.adain(query_feat, semantic_prompt) # 4 512 64 64
-        sn_out = self.spatial_norm(geometric_prompt,adain_out) # 4 256 64 64
-        sparse_prompt = self.sparse_mlp(semantic_prompt) # 4 256
-        # dense_prompt = self.dense_conv(sn_out)+geometric_prompt # 4 256 64 64
-        dense_prompt = self.dense_conv(sn_out) * self.alpha + geometric_prompt # 4 256 64 64
-        return sparse_prompt, dense_prompt
-
+        adain_out = self.adain(query_feat, da_prompt) # 4 512 64 64
+        sn_out = self.spatial_norm(dense_embeddings,adain_out) # 4 256 64 64
+        dense_embeddings = self.dense_conv(sn_out) * self.alpha[None,:,None,None]+ dense_embeddings # 4 256 64 64
+        return dense_embeddings
  
+
+class SparseEnhance(nn.Module):
+    def __init__(self,da_dim,sparse_dim):
+        super().__init__()
+        self.dim_reduce = nn.Sequential(nn.Linear(da_dim, sparse_dim),nn.LayerNorm(sparse_dim))
+        # self.alpha = nn.Parameter(torch.tensor(0.0))
+        self.alpha = nn.Parameter(torch.zeros(sparse_dim))
+
+    def forward(self, sparse_embeddings, da_prompt):
+        da_prompt = self.dim_reduce(da_prompt) # 2 256
+        for i in range(len(sparse_embeddings)):
+            sparse_embeddings[i] = sparse_embeddings[i] + da_prompt[i:i+1].unsqueeze(1)* self.alpha[None,None,:]
+        return sparse_embeddings
+
+
+class  da_prompt_enhance(nn.Module):
+    def __init__(self,semantic_dim, geometric_dim, query_dim):
+        super().__init__()
+        self.dense_encahnce = DenseEncahnce(semantic_dim, geometric_dim, query_dim)
+        self.sparse_enhanche = SparseEnhance(semantic_dim, geometric_dim)
+
+
+    def forward(self, sparse_embeddings, dense_embeddings,fg_mask, bg_mask, da_prompt, query_feat):
+        sparse_embeddings = self.sparse_enhanche(sparse_embeddings, da_prompt)
+        dense_embeddings = self.dense_encahnce(dense_embeddings,fg_mask, bg_mask, da_prompt, query_feat)
+
+
+        return sparse_embeddings, dense_embeddings
+
+
 class CMP_module(nn.Module):
     def __init__(self, args):
         super(CMP_module, self).__init__()
@@ -196,10 +270,19 @@ class CMP_module(nn.Module):
         # 2. init foregorund self-attention module, background self-attention module, and cross-attention module
         self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
         self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+
+        # self.fg_proto_reducer = nn.Sequential(
+        #     nn.Linear(self.token_dim, 256),
+        #     nn.LayerNorm(256)
+        # )
         
         # 3. init side-adapter of mask encoder, and output the gemoetric feature
-        self.adapter_of_mask_encoder = SideAdapter2D(vlm_dim=self.token_dim,sparse_dim=256,dense_dim=256)
-        self.prompt_alignment = PromptAlignment(semantic_dim=1024, geometric_dim=256, query_dim=512)
+        # self.adapter_of_mask_encoder = SideAdapter2D(vlm_dim=self.token_dim,sparse_dim=256,dense_dim=256)
+        
+        # self.prompt_alignment = PromptAlignment(semantic_dim=1024, geometric_dim=256, query_dim=512)
+
+
+        self.da_prompt_enhance  = da_prompt_enhance(semantic_dim=1024, geometric_dim=256, query_dim=512)
 
         self.init_weights()
 
@@ -225,10 +308,64 @@ class CMP_module(nn.Module):
                 nn.init.constant_(m.weight, 1.0)
             elif isinstance(m, nn.Embedding):
                 nn.init.normal_(m.weight, mean=0, std=0.02)
+    
+    def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
+        sparse_embeddings, dense_embeddings = [], []
+        fg_mean = fg_mask.mean(dim=1, keepdim=True)
+        for item in fg_mean:
+            points,labels = similarity_map_to_points(item, (1024,1024), t=0.8, down_sample= int(item.shape[-1]/16))
+            coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
+            labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
+            coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
+            mask_input = torch.nn.functional.interpolate(item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
+            sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
+            sparse_embeddings.append(sparse_embedding)
+            dense_embeddings.append(dense_embedding)
+        dense_embeddings = torch.cat(dense_embeddings, dim=0)
+            
+        return sparse_embeddings, dense_embeddings
+
+
+
+
+        # fg_mean = fg_mask.mean(dim=1, keepdim=True)
+
+        # for item in fg_mean:
+        #     points,labels = similarity_map_to_points(item, (1024,1024), t=0.8, down_sample= int(item.shape[-1]/16))
+            
+
+            # img = torch.nn.functional.interpolate(item.unsqueeze(0), size=(1024,1024), mode='bilinear', align_corners=False)
+            # img = img.squeeze().detach().cpu().numpy()
+            # img = np.asarray(img*255, dtype=np.uint8)
+            # img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+            # print(img.shape)
+
+            # _num = len(p)//2
+
+            # for point in p[:_num]:
+            #     cv2.circle(img, (point[0],point[1]), 5, (255,0,0), -1)
+            # save_path = 'logs/vis/clip_sm_point_fg.png'
+            # cv2.imwrite(save_path, img)
+            # print('save to', save_path)
+
+
+            # for point in p[_num:]:
+            #     cv2.circle(img, (point[0],point[1]), 5, (0,0,255), -1)
+            # save_path = 'logs/vis/clip_sm_point_bg.png'
+            # cv2.imwrite(save_path, img)
+            # print('save to', save_path)
+            # exit()
+
+
+
+
+
+
+    def forward(self, fg_proto, fg_mask, bg_proto, bg_mask, query_feat,sam_prompt_encoder):
+        # 1. concat the  fg_token, fg_proto, learnable_token, then perform the foreground self-attention module
+
         
 
-    def forward(self, fg_proto, fg_mask, bg_proto, bg_mask, query_feat,sam_mask_encoder):
-        # 1. concat the  fg_token, fg_proto, learnable_token, then perform the foreground self-attention module
         bs = fg_proto.shape[0]
         _fg = torch.cat([self.fg_token.expand(bs, -1, -1), fg_proto, self.learnable_token.expand(bs, -1, -1)], dim=1)
         _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
@@ -236,19 +373,61 @@ class CMP_module(nn.Module):
         # 2. concat the bg_token, bg_proto, learnable_token, then perform the background self-attention module
         _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto, self.learnable_token.expand(bs, -1, -1)], dim=1)
         _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
+
         
-        _semantic = torch.cat([_fg, _bg], dim=1) # 4 1024
+        da_prompt = torch.cat([_fg, _bg], dim=1) # 4 1024
+
+
+
+        sparse_embeddings, dense_embeddings = self.similarity_2_points_2_sparse_dense(fg_mask,sam_prompt_encoder)
+        sparse_embeddings, dense_embeddings = self.da_prompt_enhance(sparse_embeddings, dense_embeddings,fg_mask, bg_mask, da_prompt, query_feat)
+        
+
+
+        # for sparse_embedding in sparse_embeddings:
+        #     print(sparse_embedding.shape)
+        # print('----------------')
+        # print(dense_embeddings.shape)
+
+
+        # # torch.Size([1, 49, 256])
+        # # torch.Size([1, 31, 256])
+        # # ----------------
+        # # torch.Size([2, 256, 64, 64])
+
+
+        return sparse_embeddings, dense_embeddings, da_prompt
+
+
+        
+        
+        
+
+
+
+
+
+        # sparse_embeddings, dense_embeddings = 
         
         
         # 2. get the prompt feature, and the point prompt feature
+        sparse_prompt = self.sm_2_points_2_sparse(fg_mask,sam_point_encoder)
+
+
+
+        ## 是否要for 循环单独处理每个点
+
+
         
         
         # 3. get the geometric feature
         geometric_prompt = self.adapter_of_mask_encoder(fg_mask, bg_mask, sam_mask_encoder) # TODO 4 256 64 64
         
         
+        # sparse_prompt = 
+
         # 4. get the propmt alignment feature
         
-        sparse_prompt, dense_prompt = self.prompt_alignment(geometric_prompt,_semantic, query_feat)
+        dense_prompt = self.prompt_alignment(geometric_prompt,_semantic, query_feat)
 
         return sparse_prompt, dense_prompt

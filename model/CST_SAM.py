@@ -283,9 +283,12 @@ class CST_SAM(nn.Module):
     def forward_mask_decoder(self, query_feats, q_sparse_em, q_dense_em, interm_embeddings,hq_token_weight, ori_size=(512,512)):
 
         ## 将 q_sparse_em, q_dense_em转化为[]的形式， 在batch维度上拆分
-        batch_size = q_sparse_em.shape[0]
+        # batch_size = q_sparse_em.shape[0]
+        batch_size = query_feats.shape[0]
 
-        sparse_embeddings_list = q_sparse_em.split(1, dim=0)
+
+        # sparse_embeddings_list = q_sparse_em.split(1, dim=0)
+        sparse_embeddings_list = q_sparse_em
         dense_embeddings_list = q_dense_em.split(1, dim=0)
 
 
@@ -489,7 +492,13 @@ class CST_SAM(nn.Module):
         side = int(query_feat[:,1:].shape[1] ** 0.5)
         query_feat = einops.rearrange(query_feat[:,1:], 'b (h w) c -> b c h w', b=bs, h=side)
 
-        sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder.mask_downscaling)
+        # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder.mask_downscaling)
+
+
+        # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder)
+
+        sparse_embeddings, dense_embeddings, da_prompt = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder)
+
 
         # print(sparse_embeddings.shape, dense_embeddings.shape) # torch.Size([4, 256]) torch.Size([4, 256, 64, 64])
         
@@ -510,11 +519,16 @@ class CST_SAM(nn.Module):
         # renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=img_size, mode='bilinear', align_corners=False)
         
         # feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat,sparse_embeddings) # torch.Size([4, 256, 64, 64])
-        feat, low_feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, sparse_embeddings) # torch.Size([4, 256, 64, 64])
+        # feat, low_feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, sparse_embeddings) # torch.Size([4, 256, 64, 64])
+        feat, low_feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, da_prompt) # torch.Size([4, 256, 64, 64])
+
 
         query_sam_feats_1234 = [einops.rearrange(query_sam_feat, 'n c h w -> n h w c') for query_sam_feat in query_sam_feats_1234]
         
-        logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings.unsqueeze(1),q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = sparse_embeddings)# 4 个 [1 1 256 256]
+        # logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings.unsqueeze(1),q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = sparse_embeddings)# 4 个 [1 1 256 256]
+
+        logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings,q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = da_prompt)# 4 个 [1 1 256 256]
+
         logits = torch.cat(logits, dim=0)
 
         logits_refine = self.refiner(logits,low_feat) # 4 1 256 256

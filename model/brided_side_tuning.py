@@ -70,6 +70,7 @@ class BridgeSideTuning(nn.Module):
 
         dims1 = [256, 256, 256, 256] # sam
         dims2 = [768, 768, 768, 768] # clip
+        da_dim = 1024
         
 
 
@@ -81,14 +82,15 @@ class BridgeSideTuning(nn.Module):
                     nn.Conv2d(dim+dim1+dim2, dim, kernel_size=3, padding=1, bias=True),
                     LayerNorm2d(dim)
             ))
-            self.adains.append(AdaIN(dim, dims1[0]))
+            self.adains.append(AdaIN(dim, da_dim))
 
         self.final_conv = nn.Conv2d(sum(dims), 256, kernel_size=3, padding=1, bias=True,groups=8)
-        self.alpha = nn.Parameter(torch.tensor(0.0))
+        # self.alpha = nn.Parameter(torch.tensor(0.0))
+        self.alpha = nn.Parameter(torch.zeros(dims1[-1]))
 
     
 
-    def forward_EB0(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
+    def forward_EB0(self, x, feats1, feat2, da_prompt): # feats1 4个4 256 64 64   feat2   4 512 7 7
         intermediate = []
         with torch.no_grad():
             # Stem
@@ -103,7 +105,7 @@ class BridgeSideTuning(nn.Module):
         x_shape = x.shape[-2:]
         x = torch.cat([x, F.interpolate(feats1[0], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[0], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[0](x)
-        x = self.adains[0](x, sparse_embeddings)
+        x = self.adains[0](x, da_prompt)
 
         # Blocks
         neck_idx = 1
@@ -121,7 +123,7 @@ class BridgeSideTuning(nn.Module):
                 # print(neck_idx, x.shape[1],feats1[neck_idx].shape[1],feat2[neck_idx].shape[1],x_shape)
                 x = torch.cat([x, F.interpolate(feats1[neck_idx], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[neck_idx], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
                 x = self.necks[neck_idx](x)
-                x = self.adains[neck_idx](x, sparse_embeddings)
+                x = self.adains[neck_idx](x, da_prompt)
                 neck_idx += 1
                 prev_x = x
             if neck_idx == 4:
@@ -130,14 +132,15 @@ class BridgeSideTuning(nn.Module):
         sam_shape = feats1[0].shape[-2:]
         _all = [F.interpolate(x, size=sam_shape, mode='bilinear', align_corners=False) for x in _all]
         _all = torch.cat(_all, dim=1)
-        _all = feats1[-1]+ self.alpha * self.final_conv(_all)
+        # _all = feats1[-1]+ self.alpha * self.final_conv(_all)
+        _all = feats1[-1]+ self.alpha[None,:,None,None] * self.final_conv(_all)
 
         return _all, intermediate
 
 
 
 
-    def forward_RN18(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
+    def forward_RN18(self, x, feats1, feat2, da_prompt): # feats1 4个4 256 64 64   feat2   4 512 7 7
         with torch.no_grad():
             x = self.domain_branch.conv1(x)
             x = self.domain_branch.bn1(x)
@@ -151,39 +154,41 @@ class BridgeSideTuning(nn.Module):
         x_shape = x.shape[-2:]
         x = torch.cat([x, F.interpolate(feats1[0], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[0], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[0](x)
-        x = self.adains[0](x, sparse_embeddings)
+        x = self.adains[0](x, da_prompt)
         
         x = self.domain_branch.layer2(x)
         _all.append(x)
         x_shape = x.shape[-2:]
         x = torch.cat([x, F.interpolate(feats1[1], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[1], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[1](x)
-        x = self.adains[1](x, sparse_embeddings)
+        x = self.adains[1](x, da_prompt)
 
         x = self.domain_branch.layer3(x)
         _all.append(x)
         x_shape = x.shape[-2:]
         x = torch.cat([x, F.interpolate(feats1[2], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[2], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[2](x)
-        x = self.adains[2](x, sparse_embeddings)
+        x = self.adains[2](x, da_prompt)
 
         x = self.domain_branch.layer4(x)
         _all.append(x)
         x_shape = x.shape[-2:]
         x = torch.cat([x, F.interpolate(feats1[3], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[3], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[3](x)
-        x = self.adains[3](x, sparse_embeddings)
+        x = self.adains[3](x, da_prompt)
         
         sam_shape = feats1[0].shape[-2:]
         _all = [F.interpolate(x, size=sam_shape, mode='bilinear', align_corners=False) for x in _all]
         _all = torch.cat(_all, dim=1)
         
 
-        return feats1[-1]+ self.alpha * self.final_conv(_all), [_x]
+        # return feats1[-1]+ self.alpha * self.final_conv(_all), [_x]
+        return feats1[-1]+ self.alpha[None,:,None,None] * self.final_conv(_all), [_x]
+
         
 
 
-    def forward_MBV4m(self, x, feats1, feat2, sparse_embeddings): # feats1 4个4 256 64 64   feat2   4 512 7 7
+    def forward_MBV4m(self, x, feats1, feat2, da_prompt): # feats1 4个4 256 64 64   feat2   4 512 7 7
 
         # print("MBV4m")
         # output = self.domain_branch(x)
@@ -203,7 +208,7 @@ class BridgeSideTuning(nn.Module):
         x_shape = x.shape[-2:]
         x = torch.cat([x, F.interpolate(feats1[0], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[0], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
         x = self.necks[0](x)
-        x = self.adains[0](x, sparse_embeddings)
+        x = self.adains[0](x, da_prompt)
 
         neck_idx = 1
         for idx, block in enumerate(self.domain_branch.blocks):
@@ -215,14 +220,16 @@ class BridgeSideTuning(nn.Module):
             x_shape = x.shape[-2:]
             x = torch.cat([x, F.interpolate(feats1[neck_idx], size=x_shape, mode='bilinear', align_corners=False), F.interpolate(feat2[neck_idx], size=x_shape, mode='bilinear', align_corners=False)], dim=1)
             x = self.necks[neck_idx](x)
-            x = self.adains[neck_idx](x, sparse_embeddings)
+            x = self.adains[neck_idx](x, da_prompt)
             neck_idx += 1
             if neck_idx == 4:
                 break
         sam_shape = feats1[0].shape[-2:]
         _all = [F.interpolate(x, size=sam_shape, mode='bilinear', align_corners=False) for x in _all]
         _all = torch.cat(_all, dim=1)
-        _all = feats1[-1]+ self.alpha * self.final_conv(_all)
+        # _all = feats1[-1]+ self.alpha * self.final_conv(_all)
+        _all = feats1[-1]+ self.alpha[None,:,None,None] * self.final_conv(_all)
+
         return _all, intermediate
 
 
