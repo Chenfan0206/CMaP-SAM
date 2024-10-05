@@ -283,7 +283,7 @@ class CMP_module(nn.Module):
         # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
 
         self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
-        # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+        self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
 
 
         # self.fg_proto_reducer = nn.Sequential(
@@ -394,7 +394,7 @@ class CMP_module(nn.Module):
         # 2. concat the bg_token, bg_proto, learnable_token, then perform the background self-attention module
         _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto, self.learnable_token.expand(bs, -1, -1)], dim=1)
         # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
-        _bg = self.fg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
+        _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
 
 
         
