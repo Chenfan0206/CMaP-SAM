@@ -164,11 +164,14 @@ if __name__ == '__main__':
     args = parser.parse_args()
     
     
-    possible_bg_names = {
-        "pascal": "data/pascal_possible_bg_names.json",
-        "coco": "data/coco_possible_bg_names.json",
-    }
-    args.possible_bg_names_path = possible_bg_names[args.benchmark]
+    # possible_bg_names = {
+    #     "pascal": "data/pascal_possible_bg_names.json",
+    #     "coco": "data/coco_possible_bg_names.json",
+    # }
+    # args.possible_bg_names_path = possible_bg_names[args.benchmark]
+
+    args.possible_bg_names_path = "data/{}_possible_bg_names.json".format(args.benchmark)
+
     
     
     # accelerator = Accelerator()
@@ -229,6 +232,7 @@ if __name__ == '__main__':
         if p.requires_grad:
             if name.startswith('cmp'):
                 cmp_trainable_num += n_param
+                print(name, n_param)
             if name.startswith('bst'):
                 bst_trainable_num += n_param
             if name.startswith('sam'):
@@ -267,7 +271,7 @@ if __name__ == '__main__':
         Logger.info('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
         Logger.info('refiner_trainable_num: {} M'.format(refiner_trainable_num/1e6))
         Logger.info("-----------"*5)
-     
+    # exit()
    
     optimizer = optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=args.lr, weight_decay=args.weight_decay, betas=(0.9, 0.999))
         

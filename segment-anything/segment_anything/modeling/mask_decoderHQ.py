@@ -88,7 +88,7 @@ class MaskDecoderHQ(MaskDecoder):
             nn.GELU(),
             nn.Conv2d(transformer_dim // 4, transformer_dim // 8, 3, 1, 1))
         
-        self.dim_reducer = nn.Linear(1024, 256)
+        # self.dim_reducer = nn.Linear(1024, 256)
 
     def train(self, mode: bool = True):
         # set train status for this class: disable all but the prompt-related modules
@@ -146,7 +146,7 @@ class MaskDecoderHQ(MaskDecoder):
         batch_size = len(image_embeddings)
         masks_sam_batch, masks_hq_batch = [], [] 
 
-        hq_token_weight=self.dim_reducer(hq_token_weight)
+        # hq_token_weight=self.dim_reducer(hq_token_weight)
 
         for i_batch in range(batch_size):
             masks, iou_preds = self.predict_masks(

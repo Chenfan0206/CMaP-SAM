@@ -115,9 +115,9 @@ class SideAdapter2D(nn.Module):
         )
 
         self.adapter = nn.Sequential(
-            nn.Conv2d(self.adapter_inner_dim*4, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
+            nn.Conv2d(self.adapter_inner_dim*4, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False,groups=8),
             nn.GELU(),
-            nn.Conv2d(self.adapter_inner_dim, self.dense_dim , kernel_size=3, padding=1, bias=False),
+            nn.Conv2d(self.adapter_inner_dim, self.dense_dim , kernel_size=3, padding=1, bias=False,groups=8),
         )
         
         self.alpha = nn.Parameter(torch.zeros(self.dense_dim))
@@ -161,9 +161,9 @@ class SpatialNorm(nn.Module):
         zq_channels,
     ):
         super().__init__()
-        self.norm_layer = nn.GroupNorm(num_channels=f_channels, num_groups=32, eps=1e-6, affine=True)
-        self.conv_y = nn.Conv2d(zq_channels, f_channels, kernel_size=3, stride=1, padding=1)
-        self.conv_b = nn.Conv2d(zq_channels, f_channels, kernel_size=3, stride=1, padding=1)
+        self.norm_layer = nn.GroupNorm(num_channels=f_channels, num_groups=16, eps=1e-6, affine=True)
+        self.conv_y = nn.Conv2d(zq_channels, f_channels, kernel_size=3, stride=1, padding=1,groups=16)
+        self.conv_b = nn.Conv2d(zq_channels, f_channels, kernel_size=3, stride=1, padding=1,groups=16)
 
     def forward(self, f, zq):
         f_size = f.shape[-2:]
@@ -184,10 +184,17 @@ class AdaIN(nn.Module):
         y_dim,
     ):
         super().__init__()
+        # self.fcs = nn.Sequential(
+        #     nn.SiLU(),
+        #     nn.Linear(y_dim, 2 * x_dim, bias=True)
+        # )
+
         self.fcs = nn.Sequential(
+            nn.Linear(y_dim, y_dim//4 ,bias=True),
             nn.SiLU(),
-            nn.Linear(y_dim, 2 * x_dim, bias=True)
+            nn.Linear(y_dim//4, 2 * x_dim, bias=True)
         )
+
     def forward(self, x, y):
         shift, scale = self.fcs(y).chunk(2, dim=1)
         return modulate(x, shift, scale)
@@ -202,8 +209,8 @@ class DenseEncahnce(nn.Module):
 
         self.adain = AdaIN(query_dim, semantic_dim)
         self.spatial_norm = SpatialNorm(geometric_dim,query_dim)
-        self.sparse_mlp = MLP(query_dim*2, query_dim//2, geometric_dim)
-        self.dense_conv = nn.Conv2d(geometric_dim, geometric_dim, kernel_size=3, stride=1, padding=1)
+        # self.sparse_mlp = MLP(query_dim*2, query_dim//2, geometric_dim)
+        self.dense_conv = nn.Conv2d(geometric_dim, geometric_dim, kernel_size=3, stride=1, padding=1,groups=16)
         self.alpha = nn.Parameter(torch.zeros(geometric_dim))
 
 
@@ -268,8 +275,16 @@ class CMP_module(nn.Module):
         self.learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
         
         # 2. init foregorund self-attention module, background self-attention module, and cross-attention module
+        # self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=16, dropout=0.1,batch_first=True)
+        # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=16, dropout=0.1,batch_first=True)
+
+
+        # self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+        # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+
         self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
-        self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+        # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+
 
         # self.fg_proto_reducer = nn.Sequential(
         #     nn.Linear(self.token_dim, 256),
@@ -282,7 +297,13 @@ class CMP_module(nn.Module):
         # self.prompt_alignment = PromptAlignment(semantic_dim=1024, geometric_dim=256, query_dim=512)
 
 
-        self.da_prompt_enhance  = da_prompt_enhance(semantic_dim=1024, geometric_dim=256, query_dim=512)
+        self.da_prompt_enhance  = da_prompt_enhance(semantic_dim=256, geometric_dim=256, query_dim=512)
+
+        self.da_prompt_reducer = nn.Sequential(
+            nn.Linear(2*self.token_dim, self.token_dim//4),
+            nn.GELU(),
+            nn.Linear(self.token_dim//4, 256),
+        )
 
         self.init_weights()
 
@@ -298,11 +319,11 @@ class CMP_module(nn.Module):
             elif isinstance(m, (nn.LayerNorm, LayerNorm2d)):
                 nn.init.constant_(m.bias, 0)
                 nn.init.constant_(m.weight, 1.0)
-            elif isinstance(m, nn.MultiheadAttention):
-                nn.init.constant_(m.in_proj_weight, 0)
-                nn.init.constant_(m.in_proj_bias, 0)
-                nn.init.constant_(m.out_proj.weight, 0)
-                nn.init.constant_(m.out_proj.bias, 0)
+            # elif isinstance(m, nn.MultiheadAttention):
+            #     nn.init.constant_(m.in_proj_weight, 0)
+            #     nn.init.constant_(m.in_proj_bias, 0)
+            #     nn.init.constant_(m.out_proj.weight, 0)
+            #     nn.init.constant_(m.out_proj.bias, 0)
             elif isinstance(m, nn.LayerNorm):
                 nn.init.constant_(m.bias, 0)
                 nn.init.constant_(m.weight, 1.0)
@@ -372,10 +393,13 @@ class CMP_module(nn.Module):
         
         # 2. concat the bg_token, bg_proto, learnable_token, then perform the background self-attention module
         _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto, self.learnable_token.expand(bs, -1, -1)], dim=1)
-        _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
+        # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
+        _bg = self.fg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
+
 
         
         da_prompt = torch.cat([_fg, _bg], dim=1) # 4 1024
+        da_prompt = self.da_prompt_reducer(da_prompt) # 4 256
 
 
 

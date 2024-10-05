@@ -70,7 +70,7 @@ class BridgeSideTuning(nn.Module):
 
         dims1 = [256, 256, 256, 256] # sam
         dims2 = [768, 768, 768, 768] # clip
-        da_dim = 1024
+        da_dim = 256
         
 
 
@@ -84,7 +84,7 @@ class BridgeSideTuning(nn.Module):
             ))
             self.adains.append(AdaIN(dim, da_dim))
 
-        self.final_conv = nn.Conv2d(sum(dims), 256, kernel_size=3, padding=1, bias=True,groups=8)
+        self.final_conv = nn.Conv2d(sum(dims), 256, kernel_size=3, padding=1, bias=True,groups=4)
         # self.alpha = nn.Parameter(torch.tensor(0.0))
         self.alpha = nn.Parameter(torch.zeros(dims1[-1]))
 
