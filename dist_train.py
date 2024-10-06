@@ -285,7 +285,8 @@ if __name__ == '__main__':
                 optimizer.step()
                 # if epoch > 0:
                 #     ema_model.update()
-                ema_model.update()
+                if global_step > args.val_interval//2:
+                    ema_model.update()
                 scheduler.step()
 
                 area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
@@ -293,19 +294,21 @@ if __name__ == '__main__':
                 average_meter.write_process(idx, len(dataloader_trn), epoch, write_batch_idx=50)
             global_step += 1
 
-            if global_step % len(dataloader_trn) == 0:
+            # if global_step % len(dataloader_trn) == 0:
+                
+            
+            if global_step % len(dataloader_trn) == 0 or global_step % args.val_interval == 0:
+
                 average_meter.write_result('Training' ,epoch)
                 trn_avg_loss = utils.mean(average_meter.loss_buf)
                 trn_miou, trn_fb_iou = average_meter.compute_iou()
-            
-            if global_step % len(dataloader_trn) == 0 or global_step % args.val_interval == 0:
             
                 Logger.info(' fishined training epoch {},  global step {} start ema validate '.format(epoch, global_step))
                 
                 utils.fix_randseed(args.seed)
                 utils.set_model_mode(model, training=False)
 
-                average_meter = AverageMeter(dataloader_val.dataset)
+                average_meter_val = AverageMeter(dataloader_val.dataset)
                 for idx, batch in enumerate(dataloader_val):
                     if idx == 20 and args.debug:
                         break
@@ -366,15 +369,15 @@ if __name__ == '__main__':
 
                     if accelerator.is_main_process:
                         area_inter, area_union = Evaluator.classify_prediction_new(pred_mask.squeeze(1), gt_mask,query_ignore_idx)
-                        average_meter.update(area_inter, area_union, class_id, loss.detach().clone())
+                        average_meter_val.update(area_inter, area_union, class_id, loss.detach().clone())
                         # average_meter.write_process(idx, len(dataloader_val), epoch, write_batch_idx=50)
                                         
                 if accelerator.is_main_process:            
                     # print("val_avg_loss",val_avg_loss)
                     # print("trn_avg_loss",trn_avg_loss)
                     
-                    val_avg_loss = utils.mean(average_meter.loss_buf).mean()
-                    val_miou, val_fb_iou = average_meter.compute_iou()
+                    val_avg_loss = utils.mean(average_meter_val.loss_buf).mean()
+                    val_miou, val_fb_iou = average_meter_val.compute_iou()
                     Logger.info('ema epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(epoch, val_avg_loss, val_miou, val_fb_iou))
 
                     # Save the best model
@@ -474,10 +477,10 @@ if __name__ == '__main__':
 
 
 
-                    Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss}, epoch)
-                    Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou}, epoch)
-                    Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou}, epoch)
-                    Logger.tbd_writer.flush()
+                    # Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss}, epoch)
+                    # Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou}, epoch)
+                    # Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou}, epoch)
+                    # Logger.tbd_writer.flush()
             
                     Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss, "val_loss_single": val_avg_loss_}, epoch)
                     Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou, "val_miou_single": val_miou_ }, epoch)
