@@ -174,7 +174,7 @@ if __name__ == '__main__':
         if p.requires_grad:
             if name.startswith('cmp'):
                 cmp_trainable_num += n_param
-                print(name, n_param)
+                # print(name, n_param)
             if name.startswith('bst'):
                 bst_trainable_num += n_param
             if name.startswith('sam'):
