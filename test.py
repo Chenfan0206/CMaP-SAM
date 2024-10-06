@@ -11,7 +11,7 @@ from common.logger import Logger, AverageMeter
 from common.evaluation import Evaluator
 from common import utils
 from data.dataset import FSSDataset
-from common.loss import compute_objective
+from common.loss import compute_objective,compute_objective_multistage, ensemble_logits
 from model.CST_SAM import CST_SAM
 from segment_anything import sam_model_registry
 from model.clip import clip
@@ -24,6 +24,7 @@ import safetensors
 # import logging
 from tqdm import tqdm
 import matplotlib.pyplot as plt
+# from torch_ema import ExponentialMovingAverage
 
 
 voc_classes = ['airplane', 'bicycle', 'bird', 'boat', 'bottle', 'bus', 'car', 'cat', 'chair', 'cow', 'dining table', 'dog', 'horse', 'motorbike', 'person', 'potted plant', 'sheep', 'sofa', 'train', 'tv monitor']
@@ -69,11 +70,17 @@ def validate(accelerator,args, model, dataloader, training):
         with accelerator.accumulate(model):
             batch = utils.to_accelerator(batch, accelerator)
 
-            logit_mask= model(batch, training)
+            # logit_mask= model(batch, training)
+            logit_masks= model(batch, training=True)
+            logit_mask = ensemble_logits(logit_masks)
+
+
+
             pred_mask = torch.sigmoid(logit_mask) > 0.5
             pred_mask = pred_mask.float()
 
-            loss = compute_objective(logit_mask, batch['query_mask'])
+            # loss = compute_objective(logit_mask, batch['query_mask'])
+            loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
 
 
         area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
@@ -184,6 +191,8 @@ if __name__ == '__main__':
     parser.add_argument('--epochs', type=int, default=100)
     parser.add_argument('--nworker', type=int, default=8)
     parser.add_argument('--seed', type=int, default=321)
+    parser.add_argument('--strong_aug', type=bool, default=False)
+    parser.add_argument('--bce_weight', type=float, default=0.5)
 
     
     parser.add_argument('--use_ignore', type=bool, default=True, help='Boundaries are not considered during pascal training')
@@ -191,23 +200,29 @@ if __name__ == '__main__':
     parser.add_argument('--vlm_backbone_type', type=str, default='ViT-B/16', choices=['RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
+    parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
+    parser.add_argument('--attention_type', type=str, default="MHA",choices=["MHA","GQA"])
 
     parser.add_argument("--max_grad_norm", default=1.0, type=float, help="Max gradient norm.")
 
     parser.add_argument('--debug', action='store_true') # 训练时是否开启debug模式，用来检查整个流程是否正常
     parser.add_argument('--load', type=str, default="logs/pascal/debug/_20240923_101819/best_model.pt")
+    parser.add_argument('--checkpoints_total_limit', type=int, default=3) # 保存的模型数量限制
+    parser.add_argument('--extra_log_name', type=str, default='') # 梯度累积步数
 
     
     args = parser.parse_args()
     
     
-    possible_bg_names = {
-        "pascal": "data/pascal_possible_bg_names.json",
-        "coco": "data/coco_possible_bg_names.json",
-    }
+    # possible_bg_names = {
+    #     "pascal": "data/pascal_possible_bg_names.json",
+    #     "coco": "data/coco_possible_bg_names.json",
+    # }
 
 
-    args.possible_bg_names_path = possible_bg_names[args.benchmark]
+    # args.possible_bg_names_path = possible_bg_names[args.benchmark]
+
+    args.possible_bg_names_path = "data/{}_possible_bg_names.json".format(args.benchmark)
     
     
     # accelerator = Accelerator()
@@ -230,18 +245,32 @@ if __name__ == '__main__':
         Logger.initialize(args, project_dir, training=False)
 
     model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
+    all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]
+
+
+    utils.set_model_mode(model, training=False)
     for p in model.parameters():
         p.requires_grad = False
     if args.load != '':
         assert os.path.exists(args.load), f"Model file not found: {args.load}"
+        # if os.path.basename(args.load).startswith('model'):
+        # model.load_state_dict(torch.load(args.load), strict=False)
         model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
- 
+        # if os.path.basename(args.load).startswith('ema'):
+        #     ema_model = ExponentialMovingAverage(filter(lambda p: p.requires_grad, model.parameters()), decay=0.999)
+        #     a = torch.load(args.load)
+        #     print(a.keys())
+        #     exit()
+        #     ema_model.load_state_dict(torch.load(args.load))
+        #     ema_model.copy_to(model)
+
+   
            
     Evaluator.initialize(args)
     Visualizer.initialize(visualize=True, vis_path=os.path.join(Logger.logpath, 'test_vis/'))
 
     # Dataset initialization
-    FSSDataset.initialize(img_size=512, datapath=args.datapath, use_original_imgsize=False,preload=not args.debug)
+    FSSDataset.initialize(img_size=512, datapath=args.datapath, use_original_imgsize=False,preload=not args.debug,strong_aug=args.strong_aug)
     # dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'trn')
     dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 

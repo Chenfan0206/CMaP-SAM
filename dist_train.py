@@ -66,66 +66,6 @@ def visualize(batch, pred_mask, vis_dir, epoch,batch_idx):
 
 
 
-def train(accelerator, args, epoch, model, ema_model, dataloader, optimizer, scheduler, training):
-    utils.fix_randseed(args.seed + epoch)
-    utils.set_model_mode(model, training=True)
-    average_meter = AverageMeter(dataloader.dataset)
-
-    for idx, batch in enumerate(tqdm(dataloader, disable=not accelerator.is_main_process)):
-        if idx == 20  and args.debug:
-            break
-        with accelerator.accumulate(model):
-            batch = utils.to_accelerator(batch, accelerator)
-            # logit_mask= model(batch, training=True)
-
-            # _logit_mask, logit_mask= model(batch, training=True)
-            logit_masks= model(batch, training=True)
-
-            # logit_mask = logit_masks[-1]
-            # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
-            logit_mask = ensemble_logits(logit_masks)
-
-
-            pred_mask = torch.sigmoid(logit_mask) > 0.5
-            pred_mask = pred_mask.float()
-
-            if accelerator.is_main_process:
-                if idx % 500 == 0:
-                    vis_dir = os.path.join(accelerator.project_dir, 'train_vis')
-                    os.makedirs(vis_dir, exist_ok=True)
-                    visualize(batch, pred_mask, vis_dir, epoch, idx)
-
-            # loss = 0.
-            # weights = [0.2, 0.3, 0.5]
-            # for weight, logit_mask in zip(weights, logit_masks):
-            #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
-            loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-            
-            
-            optimizer.zero_grad()
-            accelerator.backward(loss)
-            if accelerator.sync_gradients:
-                accelerator.clip_grad_norm_(model.parameters(), args.max_grad_norm)
-            optimizer.step()
-            # if epoch > 0:
-            #     ema_model.update()
-            ema_model.update()
-            scheduler.step()
-
-            area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
-            average_meter.update(area_inter, area_union, batch['class_id'], loss.detach().clone())
-            average_meter.write_process(idx, len(dataloader_trn), epoch, write_batch_idx=50)
-
-    average_meter.write_result('Training' ,epoch)
-    trn_avg_loss = utils.mean(average_meter.loss_buf)
-    trn_miou, trn_fb_iou = average_meter.compute_iou()
-
-    return trn_avg_loss, trn_miou, trn_fb_iou, ema_model
-
-
-
-
-
 if __name__ == '__main__':
 
     # Arguments parsing
@@ -289,184 +229,259 @@ if __name__ == '__main__':
     model, ema_model,  optimizer, dataloader_trn, dataloader_val, scheduler = accelerator.prepare(model,ema_model, optimizer, dataloader_trn, dataloader_val, scheduler)
     ema_model.to(accelerator.device)
 
+    # model, optimizer, dataloader_trn, dataloader_val, scheduler = accelerator.prepare(model, optimizer, dataloader_trn, dataloader_val, scheduler)
+    # # ema_model.to(accelerator.device)
+
 
 
     best_val_miou = float('-inf')
     best_ckpt_path = ''
+    global_step = 0
+
+
+
+
     for epoch in range(args.epochs):
-        trn_avg_loss, trn_miou, trn_fb_iou,ema_model = train(accelerator, args, epoch, model,ema_model, dataloader_trn, optimizer, scheduler, training=True)
+        utils.fix_randseed(args.seed + epoch)
+        utils.set_model_mode(model, training=True)
+        average_meter = AverageMeter(dataloader_trn.dataset)
 
-
-        Logger.info(' fishined training epoch {}, start ema validate '.format(epoch))
-        
-        utils.fix_randseed(args.seed)
-        utils.set_model_mode(model, training=False)
-
-        average_meter = AverageMeter(dataloader_val.dataset)
-        for idx, batch in enumerate(dataloader_val):
-            if idx == 20 and args.debug:
+        for idx, batch in enumerate(tqdm(dataloader_trn, disable=not accelerator.is_main_process)):
+            if idx == 20  and args.debug:
                 break
-
-            ### ema model
-            with ema_model.average_parameters():
-                with accelerator.accumulate(model):
-                    batch = utils.to_accelerator(batch, accelerator)
-                    with torch.no_grad():
-                        # logit_mask= model(batch, training=False)
-                        # _logit_mask, logit_mask= model(batch, training=False)
-                        logit_masks= model(batch, training=False)
-                        # logit_mask = logit_masks[-1]
-                        # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
-                        logit_mask = ensemble_logits(logit_masks)
-
-                        pred_mask = torch.sigmoid(logit_mask) > 0.5
-                        pred_mask = pred_mask.float()
-                        # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                        # loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                        # loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-
-                        # sam_weight = 0.3
-                        # loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
-
-
-                        # loss = 0.
-                        # weights = [0.2, 0.3, 0.5]
-                        # for weight, logit_mask in zip(weights, logit_masks):
-                        #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
-                        loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-
-                
-            if accelerator.is_main_process:
-                if idx % 50 == 0:
-                    vis_dir = os.path.join(accelerator.project_dir, 'ema_val_vis')
-                    os.makedirs(vis_dir, exist_ok=True)
-                    visualize(batch, pred_mask, vis_dir, epoch, idx)
-            
-            # if accelerator.is_main_process:
-            #     print(f"pred_mask shape: {pred_mask.shape}")
-            #     print(f"loss: {loss}")
-            #     print(f"query_mask shape: {batch['query_mask'].shape}")
-            #     print(f"query_ignore_idx shape: {batch['query_ignore_idx'].shape}")
-            #     print(f"class_id shape: {batch['class_id'].shape}")
-
-            ## gather for metrics
-            pred_mask, loss, gt_mask, query_ignore_idx, class_id = accelerator.gather_for_metrics([pred_mask, loss, batch['query_mask'], batch['query_ignore_idx'], batch['class_id']])
-
-
-            # if accelerator.is_main_process:
-            #     print(f"Gathered pred_mask shape: {pred_mask.shape}")
-            #     print(f"Gathered loss: {loss}")
-            #     print(f"Gathered query_mask shape: {gt_mask.shape}")
-            #     print(f"Gathered query_ignore_idx shape: {query_ignore_idx.shape}")
-            #     print(f"Gathered class_id shape: {class_id.shape}")
-
-            if accelerator.is_main_process:
-                area_inter, area_union = Evaluator.classify_prediction_new(pred_mask.squeeze(1), gt_mask,query_ignore_idx)
-                average_meter.update(area_inter, area_union, class_id, loss.detach().clone())
-                # average_meter.write_process(idx, len(dataloader_val), epoch, write_batch_idx=50)
-                                
-        if accelerator.is_main_process:            
-            # print("val_avg_loss",val_avg_loss)
-            # print("trn_avg_loss",trn_avg_loss)
-            
-            val_avg_loss = utils.mean(average_meter.loss_buf).mean()
-            val_miou, val_fb_iou = average_meter.compute_iou()
-            Logger.info('ema epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(epoch, val_avg_loss, val_miou, val_fb_iou))
-
-            # Save the best model
-            if val_miou > best_val_miou:
-                best_val_miou = val_miou
-
-                checkpoints = [d for d in os.listdir(accelerator.project_dir) if d.startswith("checkpoint")]
-                if len(checkpoints) >= args.checkpoints_total_limit:
-                    checkpoints = sorted(checkpoints, key=lambda x: eval(x.split("-")[2]))
-                    num_to_remove = len(checkpoints) - args.checkpoints_total_limit + 1
-                    for item in checkpoints[0:num_to_remove]:
-                        shutil.rmtree(os.path.join(accelerator.project_dir, item))
-
-                ckpt_save_dir = os.path.join(accelerator.project_dir,f"checkpoint-{epoch}-{val_miou.item():.4f}-{val_fb_iou.item():.4f}")
-                # accelerator.save_state(ckpt_save_dir)
-                
-                os.makedirs(ckpt_save_dir, exist_ok=True)
-
-                ## save single model
-                ckpt_save_path = os.path.join(ckpt_save_dir, 'model.safetensors')
-                trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
-                accelerator.save(trainable_state_dict, ckpt_save_path,safe_serialization = True)
-
-                ## save ema model
-                ckpt_save_path = os.path.join(ckpt_save_dir, 'ema_model.safetensors')
-                trainable_state_dict = {k: v for k, v in ema_model.state_dict().items() if k in all_trainable_parameter_name}
-                accelerator.save(trainable_state_dict, ckpt_save_path,safe_serialization = True)
-                best_ckpt_path = ckpt_save_path
-                
-
-
-        ## singel model
-        Logger.info("start validate single model")
-        average_meter_ = AverageMeter(dataloader_val.dataset)
-        for idx, batch in enumerate(dataloader_val):
-            if idx == 20 and args.debug:
-                break
-
             with accelerator.accumulate(model):
                 batch = utils.to_accelerator(batch, accelerator)
-                with torch.no_grad():
-                    # logit_mask= model(batch, training=False)
-                    # _logit_mask, logit_mask= model(batch, training=False)
-                    logit_masks= model(batch, training=False)
-                    # logit_mask = logit_masks[-1]
-                    # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
-                    logit_mask = ensemble_logits(logit_masks)
+                # logit_mask= model(batch, training=True)
 
-                    pred_mask = torch.sigmoid(logit_mask) > 0.5
-                    pred_mask = pred_mask.float()
-                    # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                    # loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                    # loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                    # sam_weight = 0.3
-                    # loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
+                # _logit_mask, logit_mask= model(batch, training=True)
+                logit_masks= model(batch, training=True)
 
-                    # loss = 0.
-                    # weights = [0.2, 0.3, 0.5]
-                    # for weight, logit_mask in zip(weights, logit_masks):
-                    #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
-                    loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                # logit_mask = logit_masks[-1]
+                # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
+                logit_mask = ensemble_logits(logit_masks)
 
-            if accelerator.is_main_process:
-                if idx % 50 == 0:
-                    vis_dir = os.path.join(accelerator.project_dir, 'val_vis')
-                    os.makedirs(vis_dir, exist_ok=True)
-                    visualize(batch, pred_mask, vis_dir, epoch, idx)
+
+                pred_mask = torch.sigmoid(logit_mask) > 0.5
+                pred_mask = pred_mask.float()
+
+                if accelerator.is_main_process:
+                    if idx % 500 == 0:
+                        vis_dir = os.path.join(accelerator.project_dir, 'train_vis')
+                        os.makedirs(vis_dir, exist_ok=True)
+                        visualize(batch, pred_mask, vis_dir, epoch, idx)
+
+                # loss = 0.
+                # weights = [0.2, 0.3, 0.5]
+                # for weight, logit_mask in zip(weights, logit_masks):
+                #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
+                loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                
+                
+                optimizer.zero_grad()
+                accelerator.backward(loss)
+                if accelerator.sync_gradients:
+                    accelerator.clip_grad_norm_(model.parameters(), args.max_grad_norm)
+                optimizer.step()
+                # if epoch > 0:
+                #     ema_model.update()
+                ema_model.update()
+                scheduler.step()
+
+                area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
+                average_meter.update(area_inter, area_union, batch['class_id'], loss.detach().clone())
+                average_meter.write_process(idx, len(dataloader_trn), epoch, write_batch_idx=50)
+            global_step += 1
+
+            if global_step % len(dataloader_trn) == 0:
+                average_meter.write_result('Training' ,epoch)
+                trn_avg_loss = utils.mean(average_meter.loss_buf)
+                trn_miou, trn_fb_iou = average_meter.compute_iou()
             
-
-            pred_mask, loss, gt_mask, query_ignore_idx, class_id = accelerator.gather_for_metrics([pred_mask, loss, batch['query_mask'], batch['query_ignore_idx'], batch['class_id']])
-
-
-            if accelerator.is_main_process:
-                area_inter, area_union = Evaluator.classify_prediction_new(pred_mask.squeeze(1), gt_mask,query_ignore_idx)
-                average_meter_.update(area_inter, area_union, class_id, loss.detach().clone())
-                # average_meter.write_process(idx, len(dataloader_val), epoch, write_batch_idx=50)
-                                
-        if accelerator.is_main_process:            
-            # print("val_avg_loss",val_avg_loss)
-            # print("trn_avg_loss",trn_avg_loss)
+            if global_step % len(dataloader_trn) == 0 or global_step % 100 == 0:
             
-            val_avg_loss_ = utils.mean(average_meter_.loss_buf).mean()
-            val_miou_, val_fb_iou_ = average_meter_.compute_iou()
-            Logger.info('single model epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(epoch, val_avg_loss_, val_miou_, val_fb_iou_))
+                Logger.info(' fishined training epoch {},  global step {} start ema validate '.format(epoch, global_step))
+                
+                utils.fix_randseed(args.seed)
+                utils.set_model_mode(model, training=False)
+
+                average_meter = AverageMeter(dataloader_val.dataset)
+                for idx, batch in enumerate(dataloader_val):
+                    if idx == 20 and args.debug:
+                        break
+
+                    ### ema model
+                    with ema_model.average_parameters():
+                        with accelerator.accumulate(model):
+                            batch = utils.to_accelerator(batch, accelerator)
+                            with torch.no_grad():
+                                # logit_mask= model(batch, training=False)
+                                # _logit_mask, logit_mask= model(batch, training=False)
+                                logit_masks= model(batch, training=False)
+                                # logit_mask = logit_masks[-1]
+                                # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
+                                logit_mask = ensemble_logits(logit_masks)
+
+
+                                pred_mask = torch.sigmoid(logit_mask) > 0.5
+                                pred_mask = pred_mask.float()
+                                # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                                # loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                                # loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+
+                                # sam_weight = 0.3
+                                # loss = loss_1 * sam_weight + loss_2 * (1-sam_weight)
+
+
+                                # loss = 0.
+                                # weights = [0.2, 0.3, 0.5]
+                                # for weight, logit_mask in zip(weights, logit_masks):
+                                #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
+                                loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+
+                        
+                    if accelerator.is_main_process:
+                        if idx % 50 == 0:
+                            vis_dir = os.path.join(accelerator.project_dir, 'ema_val_vis')
+                            os.makedirs(vis_dir, exist_ok=True)
+                            visualize(batch, pred_mask, vis_dir, epoch, idx)
+                    
+                    # if accelerator.is_main_process:
+                    #     print(f"pred_mask shape: {pred_mask.shape}")
+                    #     print(f"loss: {loss}")
+                    #     print(f"query_mask shape: {batch['query_mask'].shape}")
+                    #     print(f"query_ignore_idx shape: {batch['query_ignore_idx'].shape}")
+                    #     print(f"class_id shape: {batch['class_id'].shape}")
+
+                    ## gather for metrics
+                    pred_mask, loss, gt_mask, query_ignore_idx, class_id = accelerator.gather_for_metrics([pred_mask, loss, batch['query_mask'], batch['query_ignore_idx'], batch['class_id']])
+
+
+                    # if accelerator.is_main_process:
+                    #     print(f"Gathered pred_mask shape: {pred_mask.shape}")
+                    #     print(f"Gathered loss: {loss}")
+                    #     print(f"Gathered query_mask shape: {gt_mask.shape}")
+                    #     print(f"Gathered query_ignore_idx shape: {query_ignore_idx.shape}")
+                    #     print(f"Gathered class_id shape: {class_id.shape}")
+
+                    if accelerator.is_main_process:
+                        area_inter, area_union = Evaluator.classify_prediction_new(pred_mask.squeeze(1), gt_mask,query_ignore_idx)
+                        average_meter.update(area_inter, area_union, class_id, loss.detach().clone())
+                        # average_meter.write_process(idx, len(dataloader_val), epoch, write_batch_idx=50)
+                                        
+                if accelerator.is_main_process:            
+                    # print("val_avg_loss",val_avg_loss)
+                    # print("trn_avg_loss",trn_avg_loss)
+                    
+                    val_avg_loss = utils.mean(average_meter.loss_buf).mean()
+                    val_miou, val_fb_iou = average_meter.compute_iou()
+                    Logger.info('ema epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(epoch, val_avg_loss, val_miou, val_fb_iou))
+
+                    # Save the best model
+                    if val_miou > best_val_miou:
+                        best_val_miou = val_miou
+
+                        checkpoints = [d for d in os.listdir(accelerator.project_dir) if d.startswith("checkpoint")]
+                        if len(checkpoints) >= args.checkpoints_total_limit:
+                            checkpoints = sorted(checkpoints, key=lambda x: eval(x.split("-")[3]))
+                            num_to_remove = len(checkpoints) - args.checkpoints_total_limit + 1
+                            for item in checkpoints[0:num_to_remove]:
+                                shutil.rmtree(os.path.join(accelerator.project_dir, item))
+
+                        ckpt_save_dir = os.path.join(accelerator.project_dir,f"checkpoint-{epoch}-{global_step}-{val_miou.item():.4f}-{val_fb_iou.item():.4f}")
+                        # accelerator.save_state(ckpt_save_dir)
+                        
+                        os.makedirs(ckpt_save_dir, exist_ok=True)
+
+                        # save single model
+                        ckpt_save_path = os.path.join(ckpt_save_dir, 'model.safetensors')
+                        trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
+                        accelerator.save(trainable_state_dict, ckpt_save_path,safe_serialization = True)
+
+
+                        # ## save single model
+                        # ckpt_save_path = os.path.join(ckpt_save_dir, 'model.pth')
+                        # trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
+                        # torch.save(trainable_state_dict, ckpt_save_path)
 
 
 
-            # Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss}, epoch)
-            # Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou}, epoch)
-            # Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou}, epoch)
-            # Logger.tbd_writer.flush()
-    
-            Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss, "val_loss_single": val_avg_loss_}, epoch)
-            Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou, "val_miou_single": val_miou_ }, epoch)
-            Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou, "val_fb_iou_single": val_fb_iou_}, epoch)
-            Logger.tbd_writer.flush()
+                        ## save ema model
+                        ckpt_save_path = os.path.join(ckpt_save_dir, 'ema_model.safetensors')
+                        with ema_model.average_parameters():
+                            trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
+                            accelerator.save(trainable_state_dict, ckpt_save_path,safe_serialization = True)
+
+                        # # trainable_state_dict = {k: v for k, v in ema_model.state_dict().items() if k in all_trainable_parameter_name}
+                        # # accelerator.save(ema_model.state_dict(), ckpt_save_path,safe_serialization = True)
+                        # ema_model.copy_to(model)
+                        # trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
+                        # torch.save(trainable_state_dict, ckpt_save_path)
+                        best_ckpt_path = ckpt_save_path
+                        
+
+
+                ## singel model
+                Logger.info("start validate single model")
+                average_meter_ = AverageMeter(dataloader_val.dataset)
+                for idx, batch in enumerate(dataloader_val):
+                    if idx == 20 and args.debug:
+                        break
+
+                    with accelerator.accumulate(model):
+                        batch = utils.to_accelerator(batch, accelerator)
+                        with torch.no_grad():
+                            # logit_mask= model(batch, training=False)
+                            # _logit_mask, logit_mask= model(batch, training=False)
+                            logit_masks= model(batch, training=False)
+                            # logit_mask = logit_masks[-1]
+                            # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
+                            logit_mask = ensemble_logits(logit_masks)
+
+                            pred_mask = torch.sigmoid(logit_mask) > 0.5
+                            pred_mask = pred_mask.float()
+                            loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+
+                    if accelerator.is_main_process:
+                        if idx % 50 == 0:
+                            vis_dir = os.path.join(accelerator.project_dir, 'val_vis')
+                            os.makedirs(vis_dir, exist_ok=True)
+                            visualize(batch, pred_mask, vis_dir, epoch, idx)
+                    
+
+                    pred_mask, loss, gt_mask, query_ignore_idx, class_id = accelerator.gather_for_metrics([pred_mask, loss, batch['query_mask'], batch['query_ignore_idx'], batch['class_id']])
+
+
+                    if accelerator.is_main_process:
+                        area_inter, area_union = Evaluator.classify_prediction_new(pred_mask.squeeze(1), gt_mask,query_ignore_idx)
+                        average_meter_.update(area_inter, area_union, class_id, loss.detach().clone())
+                        # average_meter.write_process(idx, len(dataloader_val), epoch, write_batch_idx=50)
+                                        
+
+
+
+                if accelerator.is_main_process:            
+                    # print("val_avg_loss",val_avg_loss)
+                    # print("trn_avg_loss",trn_avg_loss)
+                    
+                    val_avg_loss_ = utils.mean(average_meter_.loss_buf).mean()
+                    val_miou_, val_fb_iou_ = average_meter_.compute_iou()
+                    Logger.info('single model epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(epoch, val_avg_loss_, val_miou_, val_fb_iou_))
+
+                    # val_avg_loss_ = utils.mean(average_meter.loss_buf).mean()
+                    # val_miou, val_fb_iou = average_meter.compute_iou()
+                    # Logger.info('single model epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(epoch, val_avg_loss_, val_miou_, val_fb_iou_))
+
+
+
+                    Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss}, epoch)
+                    Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou}, epoch)
+                    Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou}, epoch)
+                    Logger.tbd_writer.flush()
+            
+                    Logger.tbd_writer.add_scalars('data/loss', {'trn_loss': trn_avg_loss, 'val_loss': val_avg_loss, "val_loss_single": val_avg_loss_}, epoch)
+                    Logger.tbd_writer.add_scalars('data/miou', {'trn_miou': trn_miou, 'val_miou': val_miou, "val_miou_single": val_miou_ }, epoch)
+                    Logger.tbd_writer.add_scalars('data/fb_iou', {'trn_fb_iou': trn_fb_iou, 'val_fb_iou': val_fb_iou, "val_fb_iou_single": val_fb_iou_}, epoch)
+                    Logger.tbd_writer.flush()
 
 
 

@@ -79,6 +79,9 @@ class DatasetPASCAL(Dataset):
     def __len__(self):
         return len(self.img_metadata) if self.split == 'trn' else 1000
 
+        # return len(self.img_metadata)//200 if self.split == 'trn' else 100
+
+
     def convert_to_mask_c_0_to_21_ignore_novel(self, mask_c):
         nclass_trn = self.nclass // self.nfolds
         class_ids_val = [self.fold * nclass_trn + i for i in range(nclass_trn)]
