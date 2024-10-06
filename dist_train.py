@@ -101,6 +101,7 @@ if __name__ == '__main__':
     parser.add_argument('--load', type=str, default='') # 加载模型的路径
     parser.add_argument('--checkpoints_total_limit', type=int, default=3) # 保存的模型数量限制
     parser.add_argument('--extra_log_name', type=str, default='') # 梯度累积步数
+    parser.add_argument('--val_interval', type=int, default=1000)
     
     args = parser.parse_args()
     
@@ -297,7 +298,7 @@ if __name__ == '__main__':
                 trn_avg_loss = utils.mean(average_meter.loss_buf)
                 trn_miou, trn_fb_iou = average_meter.compute_iou()
             
-            if global_step % len(dataloader_trn) == 0 or global_step % 100 == 0:
+            if global_step % len(dataloader_trn) == 0 or global_step % args.val_interval == 0:
             
                 Logger.info(' fishined training epoch {},  global step {} start ema validate '.format(epoch, global_step))
                 
