@@ -153,6 +153,7 @@ if __name__ == '__main__':
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
     parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
+    parser.add_argument('--attention_type', type=str, default="MHA",choices=["MHA","GQA"])
 
     parser.add_argument("--max_grad_norm", default=1.0, type=float, help="Max gradient norm.")
 

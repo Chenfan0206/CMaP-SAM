@@ -261,6 +261,9 @@ class  da_prompt_enhance(nn.Module):
         return sparse_embeddings, dense_embeddings
 
 
+
+
+
 class CMP_module(nn.Module):
     def __init__(self, args):
         super(CMP_module, self).__init__()
@@ -273,6 +276,7 @@ class CMP_module(nn.Module):
         self.fg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
         self.bg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
         self.learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
+        self.args = args
         
         # 2. init foregorund self-attention module, background self-attention module, and cross-attention module
         # self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=16, dropout=0.1,batch_first=True)
@@ -282,8 +286,18 @@ class CMP_module(nn.Module):
         # self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
         # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
 
-        self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
-        self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+        if args.attention_type == 'MHA':
+            self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+            self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+        elif args.attention_type == 'GQA':
+            from grouped_query_attention_pytorch.attention import MultiheadGQA
+            self.fg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
+            self.bg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
+
+        elif args.attention_type == 'MQA':
+            self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
+            self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
+            
 
 
         # self.fg_proto_reducer = nn.Sequential(
@@ -389,14 +403,13 @@ class CMP_module(nn.Module):
 
         bs = fg_proto.shape[0]
         _fg = torch.cat([self.fg_token.expand(bs, -1, -1), fg_proto, self.learnable_token.expand(bs, -1, -1)], dim=1)
+       
         _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
-        
+
+    
         # 2. concat the bg_token, bg_proto, learnable_token, then perform the background self-attention module
         _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto, self.learnable_token.expand(bs, -1, -1)], dim=1)
-        # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
         _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
-
-
         
         da_prompt = torch.cat([_fg, _bg], dim=1) # 4 1024
         da_prompt = self.da_prompt_reducer(da_prompt) # 4 256
