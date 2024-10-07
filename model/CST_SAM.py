@@ -345,6 +345,43 @@ class CST_SAM(nn.Module):
             text_features[k] = clip.encode_text_with_prompt_ensemble(model=self.vlm_backbone, texts=texts, device='cuda')  
         return text_features 
 
+    def get_pseudo_query_prototype_clip(self, query_feat, fg_similarity, bg_similarity):
+        side = int(query_feat.shape[1] ** 0.5)
+        query_feat = einops.rearrange(query_feat, 'b (h w) c -> b c h w', h=side)
+        query_feat = torch.relu(query_feat)
+
+        fg_similarity = torch.mean(fg_similarity, dim=1, keepdim=True)
+        fg_similarity = torch.nn.functional.interpolate(fg_similarity, size=query_feat.shape[-2:], mode='bilinear', align_corners=False)
+        fg_proto =Weighted_GAP(query_feat, fg_similarity).squeeze(-1).squeeze(-1)
+
+        bg_similarity = torch.mean(bg_similarity, dim=1, keepdim=True)
+        bg_similarity = torch.nn.functional.interpolate(bg_similarity, size=query_feat.shape[-2:], mode='bilinear', align_corners=False)
+        bg_proto = Weighted_GAP(query_feat, bg_similarity).squeeze(-1).squeeze(-1)
+
+        return fg_proto.unsqueeze(1), bg_proto.unsqueeze(1)
+
+    def get_pseudo_query_prototype_SAM(self, query_feat, fg_similarity, bg_similarity):
+        fg_similarity = torch.mean(fg_similarity, dim=1, keepdim=True)
+        fg_similarity = torch.nn.functional.interpolate(fg_similarity, size=query_feat.shape[-2:], mode='bilinear', align_corners=False)
+        fg_proto =Weighted_GAP(query_feat, fg_similarity).squeeze(-1).squeeze(-1)
+
+        bg_similarity = torch.mean(bg_similarity, dim=1, keepdim=True)
+        bg_similarity = torch.nn.functional.interpolate(bg_similarity, size=query_feat.shape[-2:], mode='bilinear', align_corners=False)
+        bg_proto = Weighted_GAP(query_feat, bg_similarity).squeeze(-1).squeeze(-1)
+
+
+        return fg_proto.unsqueeze(1), bg_proto.unsqueeze(1)
+
+
+    def get_support_prototype_SAM_Nway(self, support_feats, support_masks):
+        support_masks = torch.nn.functional.interpolate(support_masks, size=support_feats.shape[-2:], mode='bilinear', align_corners=False)
+
+        fg_support_proto = Weighted_GAP_Nway(support_feats, support_masks).squeeze(-1).squeeze(-1)
+        bg_support_proto = Weighted_GAP_Nway(support_feats, 1 - support_masks).squeeze(-1).squeeze(-1)
+
+        return fg_support_proto, bg_support_proto
+
+
     
     def forward(self, batch, training):
         # from torchvision.transforms import Compose, Resize, ToTensor, Normalize,InterpolationMode
@@ -482,11 +519,42 @@ class CST_SAM(nn.Module):
         
         ## fg_prototype, bg_prototype, fg_similarity, bg_similarity
         
-        fg_prototype = torch.cat([text_feature[:,0:1],visual_fg_prototype],dim=1) # 4 2 512
-        bg_prototype = torch.cat([text_feature[:,1:],visual_bg_prototype],dim=1) # 4 21 512
+
                 
         fg_similarity = torch.cat([einops.rearrange(similarity_map[:,:,:,0:1], 'b h w c -> b c h w'),F.interpolate(visual_fg_similarity, size=img_size, mode='bilinear', align_corners=False)],dim=1) # 4 2 224 224
         bg_similarity = torch.cat([einops.rearrange(similarity_map[:,:,:,1:], 'b h w c -> b c h w'),F.interpolate(visual_bg_similarity, size=img_size, mode='bilinear', align_corners=False)],dim=1) # 4 21 224 224
+
+
+        ## 增加query， 用CLIP 的  fg_similarity, 的来的前景和背景原型
+        query_pseudo_prototype_clip = self.get_pseudo_query_prototype_clip(query_feat[:,1:], fg_similarity, bg_similarity)
+
+        with torch.no_grad():
+            renorm_query_img = renorm(query_img) # 4 3 224 224
+            renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(1024,1024), mode='bilinear', align_corners=False)
+            # query_sam_feat = self.sam_model.image_encoder(renorm_query_img) # 4 256 64 64
+            # query_sam_feats = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
+            query_sam_feats_25811, query_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
+        ## 增加query， 用SAM 的来的前景和背景原型
+        query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
+
+
+        ## 增加support, 用SAM 的来的前景和背景原型
+        with torch.no_grad():
+            # support_imgs  = batch["support_imgs"]
+            renorm_support_img = renorm(support_imgs) # 4 3 224 224
+            renorm_support_img = torch.nn.functional.interpolate(renorm_support_img, size=(1024,1024), mode='bilinear', align_corners=False)
+            support_sam_feat = self.sam_model.image_encoder(renorm_support_img) # 4 256 64 64
+            support_sam_feats = einops.rearrange(support_sam_feat, '(b n) c h w -> b n c h w', b=bs) # 4 256 64 64
+        support_proto_SAM = self.get_support_prototype_SAM_Nway(support_sam_feats, batch["support_masks"])
+
+
+        # fg_prototype = torch.cat([text_feature[:,0:1],visual_fg_prototype],dim=1) # 4 2 512
+        # bg_prototype = torch.cat([text_feature[:,1:],visual_bg_prototype],dim=1) # 4 21 512
+
+        fg_prototype = torch.cat([text_feature[:,0:1],visual_fg_prototype,query_pseudo_prototype_clip[0]],dim=1) # 4 3 512
+        bg_prototype = torch.cat([text_feature[:,1:],visual_bg_prototype,query_pseudo_prototype_clip[1]],dim=1) # 4 22 512
+
+
         
 
         side = int(query_feat[:,1:].shape[1] ** 0.5)
@@ -497,18 +565,13 @@ class CST_SAM(nn.Module):
 
         # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder)
 
-        sparse_embeddings, dense_embeddings, da_prompt = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder)
+        sparse_embeddings, dense_embeddings, da_prompt = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder,(query_pseudo_prototype_SAM,support_proto_SAM))
 
 
         # print(sparse_embeddings.shape, dense_embeddings.shape) # torch.Size([4, 256]) torch.Size([4, 256, 64, 64])
         
         
-        with torch.no_grad():
-            renorm_query_img = renorm(query_img) # 4 3 224 224
-            renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(1024,1024), mode='bilinear', align_corners=False)
-            # query_sam_feat = self.sam_model.image_encoder(renorm_query_img) # 4 256 64 64
-            # query_sam_feats = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
-            query_sam_feats_25811, query_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
+
 
             
 

@@ -3,6 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 import cv2
+import einops
 
 # sm shape N_t
 def similarity_map_to_points(sm, shape, t=0.8, down_sample=2):
@@ -272,6 +273,9 @@ class CMP_module(nn.Module):
         token_dim = {
             "ViT-B/16":512
         }
+        sam_dim = 256
+
+
         self.token_dim = token_dim[args.vlm_backbone_type]
         self.fg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
         self.bg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
@@ -313,12 +317,19 @@ class CMP_module(nn.Module):
         # self.prompt_alignment = PromptAlignment(semantic_dim=1024, geometric_dim=256, query_dim=512)
 
 
-        self.da_prompt_enhance  = da_prompt_enhance(semantic_dim=256, geometric_dim=256, query_dim=512)
+        self.da_prompt_enhance  = da_prompt_enhance(semantic_dim=sam_dim, geometric_dim=256, query_dim=512)
 
         self.da_prompt_reducer = nn.Sequential(
             nn.Linear(2*self.token_dim, self.token_dim//4),
             nn.GELU(),
-            nn.Linear(self.token_dim//4, 256),
+            nn.Linear(self.token_dim//4, sam_dim),
+        )
+
+
+        self.sam_dim_increase = nn.Sequential(
+            nn.Linear(sam_dim, sam_dim//2),
+            nn.GELU(),
+            nn.Linear(sam_dim//2, self.token_dim)
         )
 
         self.init_weights()
@@ -398,13 +409,23 @@ class CMP_module(nn.Module):
 
 
 
-    def forward(self, fg_proto, fg_mask, bg_proto, bg_mask, query_feat,sam_prompt_encoder):
+    def forward(self, fg_proto, fg_mask, bg_proto, bg_mask, query_feat,sam_prompt_encoder,proto):
         # 1. concat the  fg_token, fg_proto, learnable_token, then perform the foreground self-attention module
+        bs = fg_proto.shape[0]
+
+        query_pseudo_prototype_SAM,support_proto_SAM = proto
+
+        query_pseudo_prototype_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(query_pseudo_prototype_SAM[0],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+        query_pseudo_prototype_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(query_pseudo_prototype_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+
+        support_proto_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM[0],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+        support_proto_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+
+
 
         
 
-        bs = fg_proto.shape[0]
-        _fg = torch.cat([self.fg_token.expand(bs, -1, -1), fg_proto, self.learnable_token.expand(bs, -1, -1)], dim=1)
+        _fg = torch.cat([self.fg_token.expand(bs, -1, -1), fg_proto, query_pseudo_prototype_SAM_fg,support_proto_SAM_fg,  self.learnable_token.expand(bs, -1, -1)], dim=1)
        
         # _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
         _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0]
@@ -413,7 +434,7 @@ class CMP_module(nn.Module):
 
     
         # 2. concat the bg_token, bg_proto, learnable_token, then perform the background self-attention module
-        _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto, self.learnable_token.expand(bs, -1, -1)], dim=1)
+        _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto,  query_pseudo_prototype_SAM_bg,support_proto_SAM_bg, self.learnable_token.expand(bs, -1, -1)], dim=1)
         # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
         _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
 
