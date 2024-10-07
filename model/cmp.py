@@ -293,6 +293,7 @@ class CMP_module(nn.Module):
         if args.attention_type == 'MHA':
             self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
             self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+            self.cross_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
         elif args.attention_type == 'GQA':
             from grouped_query_attention_pytorch.attention import MultiheadGQA
             self.fg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
@@ -301,8 +302,9 @@ class CMP_module(nn.Module):
             self.cross_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
 
         elif args.attention_type == 'MQA':
-            self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
-            self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
+            # self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
+            # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
+            raise NotImplementedError 
             
 
 
