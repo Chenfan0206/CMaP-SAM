@@ -360,3 +360,10 @@ def set_model_mode(model, training):
             model.set_train_mode()
         else:
             model.set_val_mode()
+
+def get_trainable_state_dict(model, all_trainable_parameter_name):
+    if hasattr(model, 'module'):
+        state_dict = model.module.state_dict()
+    else:
+        state_dict = model.state_dict()
+    return {k: v for k, v in state_dict.items() if k in all_trainable_parameter_name}

@@ -309,7 +309,9 @@ if __name__ == '__main__':
                 utils.set_model_mode(model, training=False)
 
                 average_meter_val = AverageMeter(dataloader_val.dataset)
-                for idx, batch in enumerate(dataloader_val):
+                # for idx, batch in enumerate(dataloader_val):
+                for idx, batch in enumerate(tqdm(dataloader_val, disable=not accelerator.is_main_process)):
+
                     if idx == 20 and args.debug:
                         break
 
@@ -392,34 +394,18 @@ if __name__ == '__main__':
                                 shutil.rmtree(os.path.join(accelerator.project_dir, item))
 
                         ckpt_save_dir = os.path.join(accelerator.project_dir,f"checkpoint-{epoch}-{global_step}-{val_miou.item():.4f}-{val_fb_iou.item():.4f}")
-                        # accelerator.save_state(ckpt_save_dir)
-                        
                         os.makedirs(ckpt_save_dir, exist_ok=True)
 
                         # save single model
                         ckpt_save_path = os.path.join(ckpt_save_dir, 'model.safetensors')
-                        trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
-                        accelerator.save(trainable_state_dict, ckpt_save_path,safe_serialization = True)
+                        trainable_state_dict = utils.get_trainable_state_dict(model, all_trainable_parameter_name)
+                        accelerator.save(trainable_state_dict, ckpt_save_path, safe_serialization=True)
 
-
-                        # ## save single model
-                        # ckpt_save_path = os.path.join(ckpt_save_dir, 'model.pth')
-                        # trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
-                        # torch.save(trainable_state_dict, ckpt_save_path)
-
-
-
-                        ## save ema model
+                        # save ema model
                         ckpt_save_path = os.path.join(ckpt_save_dir, 'ema_model.safetensors')
                         with ema_model.average_parameters():
-                            trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
-                            accelerator.save(trainable_state_dict, ckpt_save_path,safe_serialization = True)
-
-                        # # trainable_state_dict = {k: v for k, v in ema_model.state_dict().items() if k in all_trainable_parameter_name}
-                        # # accelerator.save(ema_model.state_dict(), ckpt_save_path,safe_serialization = True)
-                        # ema_model.copy_to(model)
-                        # trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
-                        # torch.save(trainable_state_dict, ckpt_save_path)
+                            trainable_state_dict = utils.get_trainable_state_dict(model, all_trainable_parameter_name)
+                            accelerator.save(trainable_state_dict, ckpt_save_path, safe_serialization=True)
                         best_ckpt_path = ckpt_save_path
                         
 
