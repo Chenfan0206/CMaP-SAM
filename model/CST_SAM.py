@@ -200,6 +200,15 @@ class CST_SAM(nn.Module):
         self.bst.train()
         self.bst.domain_branch.eval()
         self.refiner.train()
+        
+    def set_train_mode_refiner(self):
+        self.vlm_backbone.eval()
+        self.sam_model.eval()
+        self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
+        self.cmp.eval()
+        self.bst.ecal()
+        self.bst.domain_branch.eval()
+        self.refiner.train()
     
 
     def set_val_mode(self):

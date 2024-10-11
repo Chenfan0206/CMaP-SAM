@@ -360,6 +360,18 @@ def set_model_mode(model, training):
             model.set_train_mode()
         else:
             model.set_val_mode()
+            
+def set_model_mode_refiner(model, training):
+    if hasattr(model, 'module'):
+        if training:
+            model.module.set_train_mode_refiner()
+        else:
+            model.module.set_val_mode()
+    else:
+        if training:
+            model.set_train_mode_refiner()
+        else:
+            model.set_val_mode()
 
 def get_trainable_state_dict(model, all_trainable_parameter_name):
     if hasattr(model, 'module'):
