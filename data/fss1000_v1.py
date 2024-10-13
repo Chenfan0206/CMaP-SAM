@@ -18,10 +18,11 @@ import random
 
 
 class DatasetFSSV1(Dataset):
-    def __init__(self, datapath, fold, transform, split, shot, use_original_imgsize=False, preload=False):
+    def __init__(self, datapath, fold, transform, split, shot, num=600,use_original_imgsize=False, preload=False):
         self.split = split
         self.benchmark = 'fss'
         self.shot = shot
+        self.num = num
 
         self.base_path = os.path.join(datapath, 'FSS-1000')
 
@@ -50,7 +51,9 @@ class DatasetFSSV1(Dataset):
         self.transform = transform
 
     def __len__(self):
-        return len(self.img_metadata)
+        # return len(self.img_metadata)
+        return self.num
+        # return 50
 
     def __getitem__(self, idx):
         query_name, support_names, class_sample = self.sample_episode(idx)

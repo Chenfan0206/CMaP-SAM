@@ -327,8 +327,9 @@ if __name__ == '__main__':
                 average_meter_val_all = {}
                 for val_benchmark, dataloader_val in dataloaders_val.items():
                     average_meter_val_all[val_benchmark] = AverageMeter(dataloader_val.dataset)
-                
-                    for idx, batch in enumerate(dataloader_val):
+                    # for idx, batch in enumerate(tqdm(dataloader_trn, disable=not accelerator.is_main_process)):
+                    # for idx, batch in enumerate(dataloader_val):
+                    for idx, batch in enumerate(tqdm(dataloader_val, disable=not accelerator.is_main_process)):
                         if idx == 20 and args.debug:
                             break
 
@@ -401,7 +402,7 @@ if __name__ == '__main__':
                     for val_benchmark in val_benchmarks:
                         val_avg_loss[val_benchmark] = utils.mean(average_meter_val_all[val_benchmark].loss_buf).mean()
                         val_miou[val_benchmark], val_fb_iou[val_benchmark] = average_meter_val_all[val_benchmark].compute_iou()
-                        Logger.info('ema epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(epoch, val_avg_loss[val_benchmark], val_miou[val_benchmark], val_fb_iou[val_benchmark]))
+                        Logger.info('{} ema epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(val_benchmark ,epoch, val_avg_loss[val_benchmark], val_miou[val_benchmark], val_fb_iou[val_benchmark]))
 
                     # # val_avg_loss = utils.mean(average_meter_val.loss_buf).mean()
                     # val_avg_loss = utils.mean(average_meter_val_all[val_benchmark].loss_buf).mean()
@@ -409,13 +410,18 @@ if __name__ == '__main__':
                     # val_miou, val_fb_iou = average_meter_val_all[val_benchmark].compute_iou()
                     # Logger.info('ema epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(epoch, val_avg_loss, val_miou, val_fb_iou))
 
-                    val_avg_loss = torch.mean([val_avg_loss[val_benchmark] for val_benchmark in val_benchmarks])
-                    val_miou = torch.mean([val_miou[val_benchmark] for val_benchmark in val_benchmarks])
-                    val_fb_iou = torch.mean([val_fb_iou[val_benchmark] for val_benchmark in val_benchmarks])
+                    # val_avg_loss = torch.mean([val_avg_loss[val_benchmark] for val_benchmark in val_benchmarks])
+                    # val_miou = torch.mean([val_miou[val_benchmark] for val_benchmark in val_benchmarks])
+                    # val_fb_iou = torch.mean([val_fb_iou[val_benchmark] for val_benchmark in val_benchmarks])
+
+
+                    val_avg_loss = torch.mean(torch.tensor([val_avg_loss[val_benchmark] for val_benchmark in val_benchmarks]))
+                    val_miou = torch.mean(torch.tensor([val_miou[val_benchmark] for val_benchmark in val_benchmarks]))
+                    val_fb_iou = torch.mean(torch.tensor([val_fb_iou[val_benchmark] for val_benchmark in val_benchmarks]))
 
                     # Save the best model
-                    if val_miou_crossdomain > best_val_miou:
-                        best_val_miou = val_miou_crossdomain
+                    if val_miou > best_val_miou:
+                        best_val_miou = val_miou
 
                         checkpoints = [d for d in os.listdir(accelerator.project_dir) if d.startswith("checkpoint")]
                         if len(checkpoints) >= args.checkpoints_total_limit:

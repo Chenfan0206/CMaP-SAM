@@ -43,6 +43,7 @@ class DatasetLungV1(Dataset):
 
     def __len__(self):
         return self.num
+        # return 50
 
     def __getitem__(self, idx):
         query_name, support_names, class_sample = self.sample_episode(idx)
