@@ -179,15 +179,36 @@ class CST_SAM(nn.Module):
             self.refiner = Refiner_multistage(low_channels=[48, 32], inter_channels=16)
 
 
+        
+        self.text_features = {}
+
         md5 = calculate_md5_file(args.possible_bg_names_path)
         cached_text_features_path = args.possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
         if not os.path.exists(cached_text_features_path):
             print("caching text features...")
-            self.text_features = self.cache_text_feature(args.possible_bg_names_path)
-            torch.save(self.text_features, cached_text_features_path)
+            text_features = self.cache_text_feature(args.possible_bg_names_path)
+            torch.save(text_features, cached_text_features_path)
         else:
-            self.text_features = torch.load(cached_text_features_path, map_location='cpu')
-            print("text features loaded")
+            text_features = torch.load(cached_text_features_path, map_location='cpu')
+            print("text features loaded from cache: ", cached_text_features_path)
+        self.text_features["pascal_all"] = text_features
+
+
+        for benchmark in ['fss1000', "deepglobe", "lung", "isic"]:
+            possible_bg_names_dir = os.path.dirname(args.possible_bg_names_path)
+            possible_bg_names_path = os.path.join(possible_bg_names_dir, f"{benchmark}_possible_bg_names.json")
+            assert os.path.exists(possible_bg_names_path), f"{possible_bg_names_path} does not exist"
+            cached_text_features_path = possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
+            if not os.path.exists(cached_text_features_path):
+                print("caching text features...")
+                text_features = self.cache_text_feature(possible_bg_names_path)
+                torch.save(text_features, cached_text_features_path)
+            else:
+                text_features = torch.load(cached_text_features_path, map_location='cpu')
+                print("text features loaded")
+            self.text_features[benchmark] = text_features
+
+        
 
         self.set_train_mode()
 
@@ -397,7 +418,7 @@ class CST_SAM(nn.Module):
 
 
     
-    def forward(self, batch, training):
+    def forward(self, batch, training,benchmark="pascal_all"):
         # from torchvision.transforms import Compose, Resize, ToTensor, Normalize,InterpolationMode
         # from PIL import Image
         
@@ -420,7 +441,8 @@ class CST_SAM(nn.Module):
 
             text_feature = []
             for i in range(bs):
-                text_feature.append(self.text_features[batch["fg_name"][i]])
+                # text_feature.append(self.text_features[batch["fg_name"][i]])
+                text_feature.append(self.text_features[benchmark][batch["fg_name"][i]])
             text_feature = torch.stack(text_feature,dim=0).to(query_feat.device) # b*21*512
 
                 

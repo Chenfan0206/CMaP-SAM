@@ -9,6 +9,7 @@ from data.deepglobe_v1 import DatasetDeepglobeV1
 from data.fss1000_v1 import DatasetFSSV1
 from data.lung_v1 import DatasetLungV1
 from data.isic_v1 import DatasetISICV1
+from data.pascal_all import DatasetPASCAL_All
 
 import albumentations as A
 from albumentations.pytorch import ToTensorV2
@@ -28,6 +29,7 @@ class FSSDataset:
             "fss1000": DatasetFSSV1,
             "lung": DatasetLungV1,
             "isic": DatasetISICV1,
+            "pascal_all": DatasetPASCAL_All,
         }
         ## 默认是CLIP 的mean 和 std
         cls.img_mean = mean

@@ -29,8 +29,8 @@ class DatasetDeepglobeV1(Dataset):
 
         self.class_ids = range(0, 6)
         self.img_metadata_classwise = self.build_img_metadata_classwise()
-        for cat in self.categories:
-            print(cat, len(self.img_metadata_classwise[cat]))
+        # for cat in self.categories:
+        #     print(cat, len(self.img_metadata_classwise[cat]))
         # exit()
 
         self.transform = transform
