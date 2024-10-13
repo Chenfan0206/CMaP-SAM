@@ -21,6 +21,12 @@ class AverageMeter:
             self.nclass = 80
         elif self.benchmark == 'fss':
             self.nclass = 1000
+        elif self.benchmark == 'deepglobe':
+            self.nclass = 6
+        elif self.benchmark == 'lung':
+            self.nclass = 1
+        elif self.benchmark == 'isic':
+            self.nclass = 3
 
         self.intersection_buf = torch.zeros([2, self.nclass]).float().cuda()
         self.union_buf = torch.zeros([2, self.nclass]).float().cuda()

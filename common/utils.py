@@ -362,13 +362,16 @@ def set_model_mode(model, training):
             model.set_val_mode()
             
 def set_model_mode_refiner(model, training):
+    
     if hasattr(model, 'module'):
         if training:
+            model.module.set_refiner_trainable()
             model.module.set_train_mode_refiner()
         else:
             model.module.set_val_mode()
     else:
         if training:
+            model.set_refiner_trainable()
             model.set_train_mode_refiner()
         else:
             model.set_val_mode()

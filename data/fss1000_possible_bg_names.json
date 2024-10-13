@@ -1,0 +1,1836 @@
+{
+  "abe's flyingfish": [
+    "water", "ocean", "sea", "aquarium", "fish tank", "coral reef", "seaweed", "rocks", "sand", "bubbles",
+    "accordion", "american alligator", "andean condor", "apple icon", "astronaut", "banana boat", "bat", "black bear", "bus", "church"
+  ],
+  "accordion": [
+    "stage", "concert hall", "music room", "street", "park", "festival", "carnival", "wedding", "celebration", "party",
+    "american chamelon", "anise", "arch bridge", "arrow", "australian terrier", "bath ball", "beet root", "big ben", "broom", "bulb"  
+  ],
+  "american alligator": [
+    "swamp", "marsh", "river", "lake", "pond", "zoo", "nature reserve", "reptile house", "trees", "logs",
+    "bamboo dragonfly", "bamboo slip", "barber shaver", "bell pepper", "breast pump", "bucket", "burj al", "bustard", "cabbage butterfly", "cablestayed bridge"
+  ],
+  "american chamelon": [
+    "tree branch", "leaf", "vine", "flower", "insect", "grass", "rock", "soil", "terrarium", "heat lamp",
+    "cantilever bridge", "canton tower", "captain america shield", "carriage", "cathedrale paris", "cd", "chalk brush", "chandelier", "chess king", "chess knight"
+  ],
+  "andean condor": [
+    "mountain", "cliff", "sky", "cloud", "canyon", "desert", "snow", "river", "trees", "nest",
+    "charge battery", "chess queen", "chicken", "chicken leg", "chiffon cake", "chinese knot", "cicada", "clam", "clearwing flyingfish", "coffee mug" 
+  ],
+  "anise": [
+    "garden", "field", "farm", "forest", "greenhouse", "kitchen", "spice rack", "market", "plate", "mortar and pestle",
+    "coin", "combination lock", "condor", "cricket", "crt screen", "cuckoo", "curlew", "abe's flyingfish", "accordion", "american alligator"
+  ],
+  "apple icon": [
+    "screen", "billboard", "poster", "t-shirt", "sticker", "phone case", "computer", "store", "office", "desk", 
+    "american chamelon", "andean condor", "anise", "arch bridge", "arrow", "astronaut", "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat"
+  ],
+  "arch bridge": [
+    "river", "canal", "valley", "mountain", "city", "park", "railway", "castle", "lighthouse", "statue",
+    "barber shaver", "bath ball", "beet root", "bell pepper", "big ben", "black bear", "boxing gloves", "breast pump", "broom", "bucket"  
+  ],
+  "arrow": [
+    "target", "bullseye", "archer", "bow", "quiver", "sign", "symbol", "letter", "graffiti", "tattoo",
+    "bulb", "burj al", "bus", "bustard", "cabbage butterfly", "cablestayed bridge", "cantilever bridge", "canton tower", "captain america shield", "carriage"
+  ],  
+  "astronaut": [
+    "spaceship", "moon", "planet", "star", "spacesuit", "helmet", "earth", "flag", "crater", "rover",
+    "cathedrale paris", "cd", "chalk brush", "chandelier", "charge battery", "chess king", "chess knight", "chess queen", "chicken", "chicken leg"
+  ],
+  "australian terrier": [
+    "carpet", "sofa", "bed", "grass", "park", "beach", "ball", "frisbee", "bone", "dog show",
+    "chiffon cake", "chinese knot", "church", "cicada", "clam", "clearwing flyingfish", "cloud", "coffee mug", "coin", "combination lock"  
+  ],
+  "bamboo dragonfly": [
+    "bamboo", "leaf", "pond", "stream", "rock", "flower", "dragonfly", "insect", "tree", "forest",
+    "condor", "cricket", "crt screen", "cuckoo", "curlew", "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor" 
+  ],
+  "bamboo slip": [
+    "ink", "brush", "paper", "silk", "wood", "museum", "calligraphy", "painting", "book", "scroll",    
+    "anise", "apple icon", "arch bridge", "arrow", "astronaut", "australian terrier", "bamboo dragonfly", "banana boat", "barber shaver", "bat"
+  ],
+  "banana boat": [
+    "beach", "ocean", "sand", "wave", "palm tree", "swimsuit", "sunglasses", "flipflop", "towel", "sunscreen",
+    "bath ball", "beet root", "bell pepper", "big ben", "black bear", "bloodhound", "boxing gloves", "breast pump", "broom", "bucket"  
+  ],
+  "barber shaver": [
+    "barbershop", "mirror", "chair", "hair", "razor", "scissors", "comb", "gel", "cream", "aftershave", 
+    "bulb", "burj al", "bus", "bustard", "cabbage butterfly", "cablestayed bridge", "cantilever bridge", "canton tower", "captain america shield", "carriage"
+  ],
+  "bat": [
+    "cave", "night", "moon", "tree", "sky", "insect", "echolocation", "vampire", "haunted house", "halloween",  
+    "cathedrale paris", "cd", "chalk brush", "chandelier", "charge battery", "chess king", "chess knight", "chess queen", "chicken", "chicken leg"
+  ],
+  "bath ball": [
+    "bathtub", "soap", "shower", "sponge", "bubble", "rubber duck", "water", "towel", "shampoo", "lotion",
+    "chiffon cake", "chinese knot", "church", "cicada", "clam", "clearwing flyingfish", "cloud", "coffee mug", "coin", "combination lock"
+  ],
+  "beet root": [
+    "soil", "farm", "vegetable", "salad", "juice", "dye", "cooking", "pot", "knife", "cutting board",
+    "condor", "cricket", "crt screen", "cuckoo", "curlew", "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor" 
+  ],
+  "bell pepper": [
+    "kitchen", "cutting board", "knife", "salad", "pizza", "stir fry", "grill", "market", "garden", "seed",
+    "anise", "apple icon", "arch bridge", "arrow", "astronaut", "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat", "barber shaver"
+  ],
+  "big ben": [
+    "london", "clock", "tower", "bridge", "river", "bus", "taxi", "tourist", "union jack", "telephone booth", 
+    "bat", "bath ball", "beet root", "bell pepper", "black bear", "bloodhound", "boxing gloves", "breast pump", "broom", "bucket"
+  ],
+  "black bear": [
+    "forest", "mountain", "river", "berry", "honey", "tree", "log", "cave", "cub", "claw",
+    "bulb", "burj al", "bus", "bustard", "cabbage butterfly", "cablestayed bridge", "cantilever bridge", "canton tower", "captain america shield", "carriage"  
+  ],
+  "bloodhound": [
+    "leash", "police", "search", "trail", "bark", "fur", "dog show", "hunt", "fox", "rabbit",
+    "cathedrale paris", "cd", "chalk brush", "chandelier", "charge battery", "chess king", "chess knight", "chess queen", "chicken", "chicken leg"
+  ], 
+  "boxing gloves": [
+    "boxing ring", "punching bag", "boxer", "sweat", "blood", "mouthguard", "headgear", "robe", "belt", "trophy",
+    "chiffon cake", "chinese knot", "church", "cicada", "clam", "clearwing flyingfish", "cloud", "coffee mug", "coin", "combination lock"
+  ],
+  "breast pump": [
+    "baby", "milk", "bottle", "nursing", "mother", "bra", "sterilizer", "bag", "cooler", "plug",  
+    "condor", "cricket", "crt screen", "cuckoo", "curlew", "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor"
+  ],
+  "broom": [
+    "floor", "dust", "dirt", "mop", "bucket", "witch", "cobweb", "handle", "closet", "cleaning",
+    "anise", "apple icon", "arch bridge", "arrow", "astronaut", "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat", "barber shaver"  
+  ],
+  "bucket": [
+    "water", "sand", "ice", "mop", "sponge", "soap", "paint", "well", "beach", "construction",
+    "bat", "bath ball", "beet root", "bell pepper", "big ben", "black bear", "bloodhound", "boxing gloves", "breast pump", "broom"
+  ],
+  "bulb": [
+    "lamp", "light", "electricity", "wire", "socket", "switch", "filament", "invention", "energy", "watt",
+    "burj al", "bus", "bustard", "cabbage butterfly", "cablestayed bridge", "cantilever bridge", "canton tower", "captain america shield", "carriage", "cathedrale paris" 
+  ],
+  "burj al": [
+    "dubai", "skyscraper", "desert", "fountain", "pool", "hotel", "observation deck", "elevator", "arabic", "middle east",
+    "cd", "chalk brush", "chandelier", "charge battery", "chess king", "chess knight", "chess queen", "chicken", "chicken leg", "chiffon cake"  
+  ],
+  "bus": [
+    "road", "passenger", "driver", "stop", "ticket", "seat", "window", "aisle", "school", "tour",
+    "chinese knot", "church", "cicada", "clam", "clearwing flyingfish", "cloud", "coffee mug", "coin", "combination lock", "condor"
+  ],
+  "bustard": [
+    "grassland", "savanna", "steppe", "desert", "bird", "feather", "beak", "wing", "nest", "egg", 
+    "cricket", "crt screen", "cuckoo", "curlew", "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor", "anise"
+  ],
+  "cabbage butterfly": [
+    "garden", "leaf", "flower", "caterpillar", "green", "white", "wing", "pollen", "metamorphosis", "chrysalis",
+    "apple icon", "arch bridge", "arrow", "astronaut", "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat", "barber shaver", "bat"  
+  ],
+  "cablestayed bridge": [
+    "river", "cable", "tower", "road", "pedestrian", "bike", "suspension", "architecture", "engineering", "landmark",
+    "bath ball", "beet root", "bell pepper", "big ben", "black bear", "bloodhound", "boxing gloves", "breast pump", "broom", "bucket"
+  ],
+  "cantilever bridge": [
+    "canyon", "valley", "gorge", "waterfall", "cliff", "beam", "support", "foundation", "arch", "concrete",  
+    "bulb", "burj al", "bus", "bustard", "cabbage butterfly", "cablestayed bridge", "canton tower", "captain america shield", "carriage", "cathedrale paris"
+  ],
+  "canton tower": [
+    "guangzhou", "observation deck", "restaurant", "antenna", "light show", "ferris wheel", "park", "river", "skyline", "night view",
+    "cd", "chalk brush", "chandelier", "charge battery", "chess king", "chess knight", "chess queen", "chicken", "chicken leg", "chiffon cake" 
+  ],
+  "captain america shield": [
+    "avengers", "superhero", "marvel", "star", "stripes", "red", "white", "blue", "vibranium", "defense",
+    "chinese knot", "church", "cicada", "clam", "clearwing flyingfish", "cloud", "coffee mug", "coin", "combination lock", "condor"
+  ],
+  "carriage": [
+    "horse", "wheel", "passenger", "driver", "road", "park", "wedding", "parade", "festival", "history",
+    "cricket", "crt screen", "cuckoo", "curlew", "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor", "anise"  
+  ],
+  "cathedrale paris": [
+    "notre dame", "stained glass", "gargoyle", "spire", "bell", "tower", "gothic", "architecture", "seine", "france",   
+    "apple icon", "arch bridge", "arrow", "astronaut", "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat", "barber shaver", "bat"
+  ],
+  "cd": [
+    "music", "album", "song", "artist", "case", "player", "disc", "label", "track", "recording",
+    "bath ball", "beet root", "bell pepper", "big ben", "black bear", "bloodhound", "boxing gloves", "breast pump", "broom", "bucket"  
+  ],
+  "chalk brush": [ 
+    "blackboard", "whiteboard", "chalk", "dust", "eraser", "writing", "drawing", "classroom", "teacher", "school",
+    "bulb", "burj al", "bus", "bustard", "cabbage butterfly", "cablestayed bridge", "cantilever bridge", "canton tower", "captain america shield", "carriage"
+  ],
+  "chandelier": [
+    "ceiling", "light", "crystal", "candle", "ballroom", "dining room", "mansion", "luxury", "elegance", "hanging",
+    "cathedrale paris", "cd", "charge battery", "chess king", "chess knight", "chess queen", "chicken", "chicken leg", "chiffon cake", "chinese knot"  
+  ],
+  "charge battery": [
+    "plug", "outlet", "cord", "power", "electricity", "percentage", "phone", "laptop", "charger", "rechargeable", 
+    "church", "cicada", "clam", "clearwing flyingfish", "cloud", "coffee mug", "coin", "combination lock", "condor", "cricket"
+  ],
+  "chess king": [
+    "chess board", "chess piece", "pawn", "rook", "bishop", "strategy", "game", "tournament", "crown", "checkmate",
+    "crt screen", "cuckoo", "curlew", "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor", "anise", "apple icon"   
+  ],
+  "chess knight": [
+    "chess board", "chess piece", "pawn", "rook", "bishop", "king", "queen", "strategy", "game", "horse",
+    "arch bridge", "arrow", "astronaut", "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat", "barber shaver", "bat", "bath ball"
+  ],
+  "chess queen": [
+    "chess board", "chess piece", "pawn", "rook", "bishop", "king", "knight", "strategy", "game", "crown",
+    "beet root", "bell pepper", "big ben", "black bear", "bloodhound", "boxing gloves", "breast pump", "broom", "bucket", "bulb" 
+  ],
+  "chicken": [
+    "farm", "egg", "nest", "feather", "beak", "coop", "rooster", "hen", "chick", "feed",
+    "burj al", "bus", "bustard", "cabbage butterfly", "cablestayed bridge", "cantilever bridge", "canton tower", "captain america shield", "carriage", "cathedrale paris" 
+  ],
+  "chicken leg": [
+    "grill", "barbecue", "fried", "drumstick", "thigh", "bone", "meat", "sauce", "spice", "fast food",
+    "cd", "chalk brush", "chandelier", "charge battery", "chess king", "chess knight", "chess queen", "chiffon cake", "chinese knot", "church"
+  ],
+  "chiffon cake": [
+    "dessert", "cream", "strawberry", "chocolate", "vanilla", "sponge", "fluffy", "light", "celebration", "birthday", 
+    "cicada", "clam", "clearwing flyingfish", "cloud", "coffee mug", "coin", "combination lock", "condor", "cricket", "crt screen"
+  ],
+  "chinese knot": [
+    "rope", "cord", "tassel", "red", "good luck", "decoration", "tradition", "handicraft", "symbol", "festival",
+    "cuckoo", "curlew", "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor", "anise", "apple icon", "arch bridge"  
+  ],
+  "church": [
+    "steeple", "cross", "bell", "pew", "altar", "stained glass", "hymn", "sermon", "congregation", "wedding",
+    "arrow", "astronaut", "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat", "barber shaver", "bat", "bath ball", "beet root"
+  ],  
+  "cicada": [
+    "tree", "branch", "leaf", "insect", "wing", "exoskeleton", "summer", "noise", "shell", "nymph",
+    "bell pepper", "big ben", "black bear", "bloodhound", "boxing gloves", "breast pump", "broom", "bucket", "bulb", "burj al"
+  ],
+  "clam": [  
+    "ocean", "beach", "sand", "seashell", "pearl", "seafood", "chowder", "saltwater", "tide", "rock",
+    "bus", "bustard", "cabbage butterfly", "cablestayed bridge", "cantilever bridge", "canton tower", "captain america shield", "carriage", "cathedrale paris", "cd"
+  ],
+  "clearwing flyingfish": [
+    "ocean", "sea", "fish", "fin", "scale", "transparent", "gliding", "jumping", "predator", "camouflage", 
+    "chalk brush", "chandelier", "charge battery", "chess king", "chess knight", "chess queen", "chicken", "chicken leg", "chiffon cake", "chinese knot"
+  ],
+  "cloud": [
+    "sky", "white", "fluffy", "shape", "rain", "storm", "lightning", "air", "weather", "atmosphere",
+    "church", "cicada", "clam", "coffee mug", "coin", "combination lock", "condor", "cricket", "crt screen", "cuckoo"
+  ],
+  "coffee mug": [
+    "coffee", "tea", "drink", "cup", "handle", "saucer", "stain", "beans", "morning", "caffeine", 
+    "curlew", "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor", "anise", "apple icon", "arch bridge", "arrow"
+  ],
+  "coin": [
+    "money", "currency", "heads", "tails", "gold", "silver", "copper", "mint", "bank", "pocket",
+    "astronaut", "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat", "barber shaver", "bat", "bath ball", "beet root", "bell pepper" 
+  ],
+  "combination lock": [
+    "padlock", "code", "number", "dial", "secret", "secure", "locker", "safe", "bike", "gym", 
+    "big ben", "black bear", "bloodhound", "boxing gloves", "breast pump", "broom", "bucket", "bulb", "burj al", "bus"
+  ],
+  "condor": [
+    "bird", "vulture", "mountain", "wing", "feather", "beak", "talon", "scavenger", "peru", "andes",
+    "bustard", "cabbage butterfly", "cablestayed bridge", "cantilever bridge", "canton tower", "captain america shield", "carriage", "cathedrale paris", "cd", "chalk brush"  
+  ],
+  "cricket": [
+    "insect", "grass", "jump", "chirp", "antenna", "leg", "field", "wicket", "bat", "ball",
+    "chandelier", "charge battery", "chess king", "chess knight", "chess queen", "chicken", "chicken leg", "chiffon cake", "chinese knot", "church" 
+  ],
+  "crt screen": [
+    "computer", "monitor", "display", "pixel", "cathode ray tube", "static", "retro", "desk", "keyboard", "mouse", 
+    "cicada", "clam", "clearwing flyingfish", "cloud", "coffee mug", "coin", "combination lock", "condor", "cuckoo", "curlew"
+  ],
+  "cuckoo": [
+    "bird", "clock", "nest", "egg", "tree", "forest", "switzerland", "black forest", "kukuk", "sound",
+    "abe's flyingfish", "accordion", "american alligator", "american chamelon", "andean condor", "anise", "apple icon", "arch bridge", "arrow", "astronaut"
+  ],
+  "curlew": [
+    "bird", "shorebird", "beak", "wetland", "marsh", "beach", "migration", "nest", "egg", "feather",
+    "australian terrier", "bamboo dragonfly", "bamboo slip", "banana boat", "barber shaver", "bat", "bath ball", "beet root", "bell pepper", "big ben"
+  ],
+
+    "dart target": [
+      "wall", "room", "human", "table", "floor", "chair", "light", "cabinet", "window", "doormat",
+      "poster", "shelf", "curtain", "carpet", "plant", "trophy", "scoreboard", "dartboard stand", "beer bottle", "bar counter"
+    ],
+    "delta wing": [
+      "sky", "cloud", "runway", "hangar", "airport", "ground", "jet aircraft", "helicopter", "missile", "pilot",
+      "control tower", "radar", "fuel truck", "maintenance crew", "runway lights", "wind sock", "airfield", "tarmac", "flight suit", "aviation goggles"
+    ],
+    "diver": [
+      "water", "fish", "coral", "seaweed", "sand", "rock", "boat", "sky", "beach", "wetsuit",
+      "oxygen tank", "flippers", "mask", "underwater camera", "diving watch", "buoy", "marine life", "shipwreck", "diving platform", "safety line"
+    ],
+    "doormat": [
+      "floor", "door", "wall", "shoes", "entrance", "hallway", "house", "porch", "stairs", "umbrella stand",
+      "coat rack", "key holder", "potted plant", "welcome sign", "shoe rack", "door bell", "mail slot", "security camera", "outdoor light", "house number"
+    ],
+    "doublebus": [
+      "road", "street", "building", "sky", "traffic light", "car", "pedestrian", "tree", "sidewalk", "traffic sign",
+      "bus stop", "passenger", "driver", "ticket machine", "bus lane", "advertising board", "street lamp", "crosswalk", "bicycle lane", "road marking"
+    ],
+    "doughnut": [
+      "plate", "table", "coffee", "human", "bakery", "kitchen", "cafe", "napkin", "fork", "glass",
+      "display case", "cash register", "menu board", "coffee machine", "pastry chef", "sprinkles", "doughnut box", "icing sugar", "coffee grinder", "customer"
+    ],
+    "downy pitch": [
+      "grass", "field", "sky", "tree", "stadium", "player", "ball", "goal post", "spectator", "coach",
+      "referee", "scoreboard", "floodlight", "team bench", "advertising board", "camera crew", "medical staff", "groundskeeper", "team flag", "locker room"
+    ],
+    "drilling platform": [
+      "sea", "sky", "helicopter", "boat", "worker", "crane", "pipe", "safety equipment", "control room", "living quarters",
+      "oil rig", "support vessel", "fire fighting equipment", "radar system", "communication antenna", "lifeboats", "helipad", "flare stack", "drilling derrick", "supply chain"
+    ],
+    "dwarf beans": [
+      "soil", "garden", "plant", "leaf", "vegetable", "water", "sun", "farmer", "basket", "greenhouse",
+      "trellis", "compost", "gardening tools", "irrigation system", "seed packet", "plant label", "insect", "fertilizer", "garden bed", "harvesting bucket"
+    ],
+    "eagle": [
+      "sky", "tree", "mountain", "cloud", "rock", "forest", "river", "prey", "nest", "fish",
+      "cliff face", "grassland", "snow", "feather", "talon", "beak", "wing", "eyrie", "hunting ground", "thermal current"
+    ],
+    "earphone1": [
+      "human", "smartphone", "computer", "desk", "chair", "music player", "office", "bedroom", "gym", "backpack",
+      "charging cable", "ear tips", "carrying case", "bluetooth device", "headphone stand", "audio jack", "volume control", "noise cancellation switch", "battery indicator", "music app"
+    ],
+    "earphone2": [
+      "human", "smartphone", "computer", "desk", "chair", "music player", "office", "bedroom", "gym", "backpack",
+      "charging cable", "ear tips", "carrying case", "bluetooth device", "headphone stand", "audio jack", "volume control", "noise cancellation switch", "battery indicator", "music app"
+    ],
+    "echidna": [
+      "grass", "soil", "rock", "tree", "forest", "bush", "leaf", "ant", "termite mound", "log",
+      "undergrowth", "eucalyptus", "sand", "burrow", "water source", "insect", "native vegetation", "Australian outback", "wildlife trail", "conservation area"
+    ],
+    "egg": [
+      "nest", "bird", "tree", "grass", "feather", "sky", "branch", "leaf", "forest", "farm",
+      "incubator", "chicken coop", "straw", "egg carton", "nest box", "brooding hen", "eggshell", "yolk", "albumen", "egg timer"
+    ],
+    "electronic stove": [
+      "kitchen", "cabinet", "countertop", "sink", "refrigerator", "human", "food", "pot", "pan", "utensil",
+      "exhaust hood", "electrical outlet", "cooking timer", "temperature control", "oven mitt", "recipe book", "spice rack", "kitchen towel", "smoke detector", "fire extinguisher"
+    ],
+    "english foxhound": [
+      "grass", "tree", "forest", "human", "horse", "fox", "field", "fence", "barn", "kennel",
+      "hunting horn", "riding boots", "saddle", "leash", "dog bowl", "hunting jacket", "countryside", "trail", "scent", "pack of hounds"
+    ],
+    "f1 racing": [
+      "track", "car", "pit lane", "grandstand", "flag", "human", "barrier", "sky", "grass", "tire",
+      "helmet", "racing suit", "pit crew", "camera", "timing screen", "safety car", "checkered flag", "podium", "sponsor logo", "starting grid"
+    ],
+    "fan": [
+      "ceiling", "room", "human", "light", "bed", "table", "chair", "wall", "window", "floor",
+      "air conditioner", "remote control", "electrical wire", "dust", "blade guard", "oscillation mechanism", "speed control", "mounting bracket", "pull chain", "light kit"
+    ],
+    "feather clothes": [
+      "human", "stage", "mirror", "dressing room", "hanger", "shoe", "makeup", "spotlight", "audience", "microphone",
+      "sequin", "headdress", "feather boa", "glitter", "costume rack", "dancer", "performer", "backstage area", "prop", "stage curtain"
+    ],
+    "fennel bulb": [
+      "soil", "garden", "vegetable", "leaf", "water", "farmer", "kitchen", "knife", "cutting board", "plate",
+      "herb garden", "market stall", "recipe book", "salad bowl", "compost bin", "seed packet", "garden tools", "irrigation system", "greenhouse", "chef"
+    ],
+    "ferrari911": [
+      "road", "track", "garage", "human", "building", "sky", "tree", "car dealership", "parking lot", "pit lane",
+      "racing flag", "driver", "mechanic", "car cover", "tool box", "tire", "fuel pump", "car lift", "diagnostic equipment", "trophy"
+    ],
+    "fish": [
+      "water", "coral", "seaweed", "rock", "sand", "bubble", "diver", "boat", "fishing rod", "net",
+      "aquarium", "fish tank", "underwater cave", "ocean current", "plankton", "fish school", "predator", "fishing line", "bait", "fish hook"
+    ],
+    "fish eagle": [
+      "water", "sky", "tree", "rock", "fish", "lake", "river", "cloud", "shore", "nest",
+      "prey", "talon", "beak", "wing", "feather", "fishing spot", "waterfall", "forest", "cliff", "fish scales"
+    ],
+    "flamingo": [
+      "water", "lake", "sky", "grass", "tree", "sand", "cloud", "human", "rock", "boat",
+      "salt flat", "algae", "shallow water", "flock", "nest", "egg", "feather", "long leg", "curved neck", "pink plumage"
+    ],
+    "fly": [
+      "wall", "window", "food", "plant", "garbage", "light", "human", "animal", "fruit", "table",
+      "spider web", "sticky trap", "swatter", "microscope", "decaying matter", "compost pile", "sugar water", "insect repellent", "fly paper", "magnifying glass"
+    ],
+    "flying frog": [
+      "tree", "leaf", "branch", "water", "sky", "forest", "insect", "flower", "rock", "pond",
+      "rainforest canopy", "moss", "vine", "air current", "predator bird", "mist", "tropical fruit", "frog eggs", "tadpole", "camouflage pattern"
+    ],
+    "flying geckos": [
+      "tree", "leaf", "branch", "sky", "forest", "rock", "insect", "flower", "water", "bark",
+      "jungle canopy", "vine", "moss", "air current", "predator bird", "tropical fruit", "gecko eggs", "camouflage pattern", "nocturnal sky", "moonlight"
+    ],
+    "flying snakes": [
+      "tree", "branch", "leaf", "sky", "forest", "rock", "insect", "flower", "water", "bark",
+      "jungle canopy", "vine", "air current", "predator bird", "tropical fruit", "snake skin", "camouflage pattern", "prey animal", "forest floor", "gliding path"
+    ],
+    "flying squirrel": [
+      "tree", "branch", "leaf", "sky", "forest", "rock", "insect", "flower", "water", "bark",
+      "nest", "acorn", "night sky", "moon", "owl", "pine cone", "mushroom", "moss", "fallen log", "forest canopy"
+    ],
+    "fox": [
+      "grass", "tree", "forest", "rock", "snow", "bush", "field", "sky", "river", "mountain",
+      "den", "prey", "fallen leaves", "fox tracks", "berry bush", "rabbit hole", "chicken coop", "farmland", "night sky", "moonlight"
+    ],
+    "french fries": [
+      "plate", "table", "human", "ketchup", "salt", "burger", "drink", "napkin", "chair", "restaurant",
+      "fast food packaging", "oil", "potato peeler", "deep fryer", "serving tray", "menu", "cash register", "condiment dispenser", "food wrapper", "french fry scoop"
+    ],
+    "ganeva chair": [
+      "room", "floor", "table", "wall", "window", "human", "lamp", "book", "plant", "carpet",
+      "living room", "office", "library", "study desk", "coffee table", "art piece", "bookshelf", "curtain", "throw pillow", "side table"
+    ],
+    "glider flyingfish": [
+      "water", "sky", "cloud", "wave", "boat", "sun", "seagull", "fish", "ocean", "reef",
+      "predator fish", "school of fish", "coral", "seaweed", "plankton", "water surface", "ocean current", "moonlight", "starry sky", "bioluminescent organism"
+    ],
+    "goblet": [
+      "table", "human", "wine", "plate", "candle", "flower", "napkin", "wall", "chair", "food",
+      "wine bottle", "corkscrew", "cheese board", "dining room", "chandelier", "tablecloth", "silverware", "menu", "waiter", "wine cellar"
+    ],
+    "golden plover": [
+      "grass", "sky", "water", "rock", "sand", "cloud", "tree", "mud", "insect", "fish",
+      "wetland", "shoreline", "tidal flat", "nest", "egg", "feather", "migration route", "flock", "predator bird", "worm"
+    ],
+    "goldfinch": [
+      "tree", "branch", "flower", "sky", "grass", "feeder", "seed", "leaf", "nest", "human",
+      "birdhouse", "thistle", "sunflower", "garden", "bird bath", "fence", "powerline", "fruit tree", "cattail", "birdwatcher"
+    ],
+    "groenendael": [
+      "grass", "tree", "human", "ball", "park", "house", "fence", "leash", "car", "road",
+      "dog toy", "dog bowl", "kennel", "agility course", "dog park", "grooming brush", "dog bed", "training treats", "dog walker", "veterinary clinic"
+    ],
+    "guitar": [
+      "human", "stage", "microphone", "amplifier", "drum", "chair", "audience", "light", "speaker", "cable",
+      "guitar pick", "music stand", "guitar case", "effects pedal", "tuner", "capo", "guitar strap", "sheet music", "recording studio", "guitar technician"
+    ],
+    "gym ball": [
+      "floor", "human", "mirror", "weight", "treadmill", "mat", "water bottle", "towel", "bench", "wall",
+      "yoga mat", "gym equipment", "workout poster", "locker room", "trainer", "gym membership card", "exercise chart", "gym shoes", "resistance band", "gym bag"
+    ],
+    "haddock": [
+      "water", "ice", "boat", "human", "net", "fish market", "plate", "lemon", "kitchen", "restaurant",
+      "fishing rod", "fish scale", "filleting knife", "seafood display", "fish box", "fishing vessel", "fish finder", "ice machine", "fish auction", "seafood restaurant"
+    ],
+    "hair razor": [
+      "bathroom", "mirror", "sink", "human", "towel", "shaving cream", "aftershave", "comb", "brush", "water",
+      "shaving foam", "hair clippings", "electric outlet", "shower", "grooming kit", "beard oil", "bathroom cabinet", "skin lotion", "hair gel", "barbershop chair"
+    ],
+    "hang glider": [
+      "sky", "mountain", "cloud", "tree", "grass", "rock", "human", "lake", "wind", "sun",
+      "thermal current", "landing zone", "launch ramp", "safety helmet", "harness", "altimeter", "variometer", "glider bag", "wind sock", "radio"
+    ],
+    "harmonica": [
+      "human", "stage", "microphone", "guitar", "drum", "chair", "audience", "light", "speaker", "piano",
+      "music stand", "harmonica case", "blues club", "recording studio", "amplifier", "music sheet", "harmonica holder", "blues harp", "musician", "concert poster"
+    ],
+    "hawk": [
+      "sky", "tree", "mountain", "cloud", "grass", "rock", "prey", "forest", "field", "river",
+      "nest", "feather", "talon", "beak", "wing", "thermal current", "hunting ground", "small animal", "bird perch", "cliff face"
+    ],
+    "helicopter": [
+      "sky", "cloud", "building", "ground", "runway", "human", "tree", "mountain", "water", "road",
+      "helipad", "control tower", "pilot", "rotor blade", "landing gear", "fuel truck", "hangar", "windsock", "rescue equipment", "communication antenna"
+    ],
+    "hotel slipper": [
+      "floor", "bed", "human", "table", "chair", "lamp", "window", "curtain", "television", "bathroom",
+      "luggage", "hotel room key", "minibar", "room service menu", "towel rack", "hotel safe", "do not disturb sign", "air conditioner", "telephone", "hotel information booklet"
+    ],
+    "hover board": [
+      "road", "sidewalk", "human", "tree", "car", "building", "sky", "grass", "park", "bicycle",
+      "charging station", "safety gear", "smartphone app", "street light", "traffic sign", "pedestrian", "skate park", "helmet", "knee pad", "balance sensor"
+    ],
+    "iguana": [
+      "rock", "tree", "leaf", "sand", "water", "sun", "sky", "plant", "insect", "grass",
+      "heat lamp", "terrarium", "branch", "basking spot", "water bowl", "tropical fruit", "UV light", "humidity gauge", "temperature gauge", "substrate"
+    ],
+    "indri": [
+      "tree", "leaf", "branch", "forest", "sky", "fruit", "insect", "flower", "vine", "moss",
+      "rainforest floor", "canopy", "tropical plant", "bamboo", "fern", "liana", "orchid", "rainfall", "mist", "conservation area sign"
+    ],
+    "ipad": [
+      "human", "table", "chair", "bed", "couch", "desk", "coffee shop", "office", "backpack", "car",
+      "charging cable", "stylus pen", "protective case", "screen protector", "app icons", "wifi symbol", "headphones", "keyboard attachment", "tablet stand", "finger print"
+    ],
+    "iphone": [
+      "human", "table", "chair", "bed", "couch", "desk", "coffee shop", "office", "backpack", "car",
+      "charging cable", "earphones", "protective case", "screen protector", "app icons", "wifi symbol", "power bank", "phone stand", "pop socket", "finger print"
+    ],
+    "iron man": [
+      "city", "sky", "building", "human", "car", "road", "explosion", "debris", "helicopter", "soldier",
+      "villain", "superhero, alien invasion", "destroyed infrastructure", "civilian", "news reporter", "military vehicle", "energy beam", "flying suit", "robotic parts", "holographic display"
+    ],
+    "jet aircraft": [
+      "sky", "cloud", "runway", "airport", "hangar", "control tower", "human", "ground vehicle", "fuel truck", "radar",
+      "pilot", "passenger", "flight attendant", "luggage", "ticket counter", "boarding gate", "safety vehicle", "maintenance crew", "flight path", "contrail"
+    ],
+    "kart": [
+      "track", "human", "flag", "tire", "barrier", "helmet", "grass", "sky", "grandstand", "pit lane",
+      "racing suit", "checkered flag", "mechanic", "tool box", "fuel can", "starting grid", "lap timer", "safety gear", "racing gloves", "go-kart trailer"
+    ],
+    "key": [
+      "door", "lock", "human hand", "table", "keychain", "wallet", "bag", "car", "house", "office",
+      "key holder", "safe", "locksmith tools", "key copy machine", "security system", "keypad", "car fob", "key organizer", "key ring", "lost and found box"
+    ],
+    "knife": [
+      "kitchen", "cutting board", "food", "human hand", "plate", "sink", "stove", "vegetable", "meat", "fruit",
+      "knife block", "sharpening stone", "chef", "recipe book", "kitchen towel", "spice rack", "cooking pot", "dishwasher", "knife sheath", "butcher block"
+    ],
+    "kunai": [
+      "human hand", "target", "tree", "grass", "sky", "rock", "wall", "training dummy", "other weapon", "ninja",
+      "shuriken", "sword", "martial arts dojo", "throwing range", "weapon rack", "ninja costume", "smoke bomb", "rope", "scroll", "bamboo forest"
+    ],
+    "lapwing": [
+      "grass", "sky", "water", "field", "mud", "rock", "tree", "insect", "human", "farm",
+      "nest", "egg", "feather", "wetland", "plowed field", "flock", "worm", "predator bird", "farmland", "puddle"
+    ],
+    "leaf egg": [
+      "tree", "branch", "sky", "forest", "grass", "rock", "water", "insect", "flower", "sun",
+      "nest", "bird", "moss", "dew", "spider web", "caterpillar", "butterfly", "bark", "sunlight", "shade"
+    ],
+    "leaf fan": [
+      "human hand", "table", "chair", "wall", "window", "floor", "plant", "book", "drink", "food",
+      "tropical decor", "ceiling fan", "air conditioner", "beach umbrella", "palm tree", "outdoor party", "picnic blanket", "sunglasses", "sunscreen", "insect repellent"
+    ],
+    "leafhopper": [
+      "leaf", "plant", "grass", "tree", "flower", "soil", "sky", "insect", "water", "rock",
+      "stem", "garden", "farm crop", "microscope", "insect net", "pesticide sprayer", "magnifying glass", "field guide", "insect trap", "plant disease"
+    ],
+    "leather shoes": [
+      "floor", "human", "chair", "table", "carpet", "bed", "closet", "mirror", "door", "window",
+      "shoe rack", "shoe polish", "shoe horn", "shoe box", "shoe laces", "shoe shine kit", "shoe store display", "foot measuring device", "shoe stretcher", "shoe cleaning brush"
+    ],
+    "leggings": [
+      "human", "gym", "yoga mat", "mirror", "treadmill", "weights", "water bottle", "towel", "sneakers", "sports bra",
+      "locker room", "fitness class", "exercise equipment", "workout poster", "gym bag", "smartphone armband", "fitness tracker", "sweatband", "gym membership card", "exercise ball"
+    ],
+    "lemur catta": [
+      "tree", "rock", "grass", "sky", "leaf", "fruit", "water", "branch", "forest", "flower",
+      "lemur enclosure", "zoo visitor", "information sign", "feeding platform", "climbing structure", "artificial habitat", "conservation area", "Madagascar plants", "lemur group", "zookeeper"
+    ],
+    "letter opener": [
+      "desk", "paper", "envelope", "pen", "computer", "chair", "lamp", "book", "human hand", "office",
+      "mail tray", "stamp", "paper clip", "stapler", "calendar", "filing cabinet", "business card holder", "desk organizer", "letter head", "postage meter"
+    ],
+    "little blue heron": [
+      "water", "grass", "tree", "sky", "fish", "rock", "mud", "insect", "human", "boat",
+      "wetland", "shoreline", "nest", "reed", "frog", "crab", "mangrove", "shallow water", "bird watcher", "camera"
+    ],
+    "lotus": [
+      "water", "leaf", "pond", "sky", "tree", "fish", "insect", "human", "boat", "bridge",
+      "lily pad", "dragonfly", "frog", "water lily", "reed", "Buddhist temple", "meditation area", "water garden", "koi fish", "floating lantern"
+    ],
+    "magpie bird": [
+      "tree", "sky", "grass", "building", "human", "car", "road", "fence", "garden", "nest",
+      "powerline", "trash can", "shiny object", "bird feeder", "bird bath", "cat", "dog", "urban park", "sidewalk", "street light"
+    ],
+    "manatee": [
+      "water", "plant", "rock", "boat", "human", "fish", "sky", "sand", "seagrass", "turtle",
+      "sea cow", "propeller scar", "snorkel gear", "viewing platform", "wildlife sign", "research buoy", "underwater camera", "conservation area", "manatee protection zone", "tour guide"
+    ],
+    "marimba": [
+      "human", "stage", "chair", "microphone", "drum", "guitar", "piano", "audience", "light", "speaker",
+      "music stand", "sheet music", "mallets", "percussion ensemble", "concert hall", "tuning fork", "metronome", "conductor", "orchestra pit", "sound engineer"
+    ],
+    "may bug": [
+      "leaf", "tree", "grass", "flower", "soil", "sky", "human hand", "light", "car", "window",
+      "street lamp", "insect net", "magnifying glass", "beetle trap", "garden", "compost heap", "fruit tree", "pheromone lure", "microscope", "field guide"
+    ],
+    "meatloaf": [
+      "plate", "table", "human", "fork", "knife", "vegetable", "gravy", "chair", "napkin", "glass",
+      "oven", "kitchen", "dining room", "recipe book", "spice rack", "meat grinder", "mixing bowl", "loaf pan", "food thermometer", "serving platter"
+    ],
+    "microscope": [
+      "table", "human", "chair", "computer", "lab coat", "notebook", "pen", "glass slide", "petri dish", "lab",
+      "specimen", "lab equipment", "research paper", "microscope camera", "lab safety gear", "lab manual", "microscope light", "lens cleaner", "specimen storage", "lab report"
+    ],
+    "minicooper": [
+      "road", "building", "human", "tree", "sky", "parking lot", "traffic light", "sidewalk", "other car", "street sign",
+      "car dealership", "gas station", "car wash", "mechanic shop", "parking meter", "road marking", "traffic cone", "car key", "steering wheel", "dashboard"
+    ],
+    "missile": [
+      "sky", "cloud", "aircraft", "ship", "human", "building", "water", "mountain", "desert", "forest",
+      "launch pad", "control room", "radar system", "military base", "bunker", "camouflage netting", "warning siren", "satellite dish", "communication antenna", "fuel tank"
+    ],
+    "mite predator": [
+      "leaf", "soil", "plant", "insect", "flower", "grass", "tree", "rock", "water", "microscope",
+      "petri dish", "lab equipment", "magnifying glass", "specimen jar", "research notes", "insect trap", "pheromone lure", "field guide", "pesticide", "biological control agent"
+    ],
+    "mitten": [
+      "human hand", "snow", "coat", "scarf", "hat", "tree", "sky", "mountain", "ski", "snowboard",
+      "winter landscape", "fireplace", "hot chocolate", "ski lift", "snowman", "ice skates", "snowflake", "winter sports equipment", "thermal underwear", "hand warmer"
+    ],
+    "moist proof pad": [
+      "floor", "bathroom", "human", "sink", "toilet", "shower", "towel", "mirror", "bathtub", "tile",
+      "bath mat", "toothbrush holder", "soap dispenser", "bathroom scale", "toilet paper holder", "shower curtain", "bathroom cabinet", "hair dryer", "laundry hamper", "bath toy"
+    ],
+    "monkey": [
+      "tree", "branch", "leaf", "sky", "fruit", "rock", "water", "grass", "human", "banana",
+      "zoo enclosure", "jungle gym", "tire swing", "information sign", "zookeeper", "visitor", "feeding platform", "artificial habitat", "grooming station", "primate research center"
+    ],
+    "moon": [
+      "sky", "star", "cloud", "tree", "building", "mountain", "water", "human", "satellite", "airplane",
+      "telescope", "observatory", "night landscape", "lunar phase", "crater", "astronaut", "space station", "rocket", "planetarium", "astrology chart"
+    ],
+    "motorbike": [
+      "road", "human", "car", "building", "tree", "sky", "helmet", "traffic light", "sidewalk", "parking lot",
+      "motorcycle gear", "gas station", "repair shop", "bike rally", "parking meter", "motorcycle club", "leather jacket", "exhaust pipe", "rear-view mirror", "license plate"
+    ],
+
+      "net surface shoes": [
+        "tennis court",
+        "sports arena",
+        "gym",
+        "locker room",
+        "polo shirt",
+        "rubber eraser",
+        "ruler",
+        "plastic bag",
+        "pencil sharpener1",
+        "rugby ball",
+        "athlete",
+        "spectators",
+        "scoreboard",
+        "bench",
+        "water bottle",
+        "towel",
+        "sports bag",
+        "sweatband",
+        "referee",
+        "sports equipment"
+      ],
+      "nintendo 3ds": [
+        "nintendo gba",
+        "nintendo sp",
+        "nintendo switch",
+        "nintendo wiiu",
+        "pspgo",
+        "reflex camera",
+        "rubick cube",
+        "plastic bag",
+        "ruler",
+        "rubber eraser",
+        "gaming chair",
+        "desk",
+        "bed",
+        "backpack",
+        "charger",
+        "headphones",
+        "game cartridges",
+        "stylus pen",
+        "screen protector",
+        "carrying case"
+      ],
+      "nintendo gba": [
+        "nintendo sp",
+        "nintendo switch",
+        "nintendo wiiu",
+        "nintendo 3ds",
+        "pspgo",
+        "rubick cube",
+        "plastic bag",
+        "ruler",
+        "rubber eraser",
+        "pencil sharpener1",
+        "gaming room",
+        "bedroom",
+        "couch",
+        "TV",
+        "game cartridges",
+        "batteries",
+        "charging cable",
+        "game guide",
+        "gaming magazine",
+        "snacks"
+      ],
+      "nintendo sp": [
+        "nintendo gba",
+        "nintendo switch",
+        "nintendo wiiu",
+        "nintendo 3ds",
+        "pspgo",
+        "rubick cube",
+        "plastic bag",
+        "ruler",
+        "rubber eraser",
+        "pencil sharpener1",
+        "backpack",
+        "desk",
+        "bed",
+        "gaming chair",
+        "game cartridges",
+        "headphones",
+        "charger",
+        "game case",
+        "gaming poster",
+        "energy drink"
+      ],
+      "nintendo switch": [
+        "nintendo gba",
+        "nintendo sp",
+        "nintendo wiiu",
+        "nintendo 3ds",
+        "pspgo",
+        "rubick cube",
+        "plastic bag",
+        "ruler",
+        "rubber eraser",
+        "pencil sharpener1",
+        "TV",
+        "couch",
+        "gaming chair",
+        "dock",
+        "joy-cons",
+        "pro controller",
+        "game case",
+        "charging cable",
+        "screen protector",
+        "travel case"
+      ],
+      "nintendo wiiu": [
+        "nintendo gba",
+        "nintendo sp",
+        "nintendo switch",
+        "nintendo 3ds",
+        "pspgo",
+        "rubick cube",
+        "plastic bag",
+        "ruler",
+        "rubber eraser",
+        "pencil sharpener1",
+        "TV",
+        "couch",
+        "gaming chair",
+        "gamepad",
+        "sensor bar",
+        "game disc",
+        "charging cable",
+        "console stand",
+        "gaming headset",
+        "game guide"
+      ],
+      "ocarina": [
+        "pyramid",
+        "samarra mosque",
+        "parthenon",
+        "santa sledge",
+        "polo shirt",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "rubber eraser",
+        "ruler",
+        "musical notes",
+        "sheet music",
+        "music stand",
+        "instrument case",
+        "musician",
+        "concert hall",
+        "stage",
+        "audience",
+        "microphone",
+        "recording studio"
+      ],
+      "oiltank car": [
+        "rally car",
+        "santa sledge",
+        "rubber eraser",
+        "ruler",
+        "screw",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "pyramid",
+        "rocking chair",
+        "road",
+        "gas station",
+        "highway",
+        "traffic signs",
+        "traffic lights",
+        "other vehicles",
+        "driver",
+        "fuel pump",
+        "industrial area",
+        "parking lot"
+      ],
+      "onion": [
+        "pidan",
+        "poached egg",
+        "quail egg",
+        "pumpkin pie",
+        "potato chips",
+        "pizza",
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "rice cooker",
+        "cutting board",
+        "kitchen counter",
+        "knife",
+        "vegetable basket",
+        "refrigerator",
+        "stove",
+        "chef",
+        "recipe book",
+        "spice rack",
+        "sink"
+      ],
+      "oriole": [
+        "osprey",
+        "peregine falcon",
+        "pheasant",
+        "pteropus",
+        "quail",
+        "seagull",
+        "porcupine",
+        "sealion",
+        "paper plane",
+        "plastic bag",
+        "tree branch",
+        "nest",
+        "sky",
+        "forest",
+        "birdfeeder",
+        "bird bath",
+        "leaves",
+        "insects",
+        "birdwatcher",
+        "binoculars"
+      ],
+      "osprey": [
+        "oriole",
+        "peregine falcon",
+        "pheasant",
+        "pteropus",
+        "quail",
+        "seagull",
+        "porcupine",
+        "sealion",
+        "paper plane",
+        "plastic bag",
+        "water",
+        "fish",
+        "lake",
+        "river",
+        "shoreline",
+        "rocks",
+        "nest",
+        "sky",
+        "clouds",
+        "boat"
+      ],
+      "oyster": [
+        "pidan",
+        "poached egg",
+        "quail egg",
+        "pumpkin pie",
+        "potato chips",
+        "pizza",
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "rice cooker",
+        "ocean",
+        "beach",
+        "seafood restaurant",
+        "lemon",
+        "ice",
+        "plate",
+        "fork",
+        "waiter",
+        "napkin",
+        "wine glass"
+      ],
+      "paper plane": [
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "pencil sharpener1",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "screw",
+        "reel",
+        "reflex camera",
+        "classroom",
+        "office",
+        "desk",
+        "notebook",
+        "pen",
+        "window",
+        "ceiling fan",
+        "whiteboard",
+        "bookshelf",
+        "trash bin"
+      ],
+      "parthenon": [
+        "pyramid",
+        "samarra mosque",
+        "santa sledge",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "rubber eraser",
+        "tourists",
+        "ancient ruins",
+        "columns",
+        "statues",
+        "steps",
+        "sky",
+        "tour guide",
+        "camera",
+        "information board",
+        "souvenir stand"
+      ],
+      "pencil sharpener1": [
+        "rubber eraser",
+        "ruler",
+        "plastic bag",
+        "paper plane",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "screw",
+        "reel",
+        "reflex camera",
+        "desk",
+        "pencil",
+        "notebook",
+        "pencil shavings",
+        "classroom",
+        "office",
+        "pen holder",
+        "stapler",
+        "paperclips",
+        "calculator"
+      ],
+      "peregine falcon": [
+        "oriole",
+        "osprey",
+        "pheasant",
+        "pteropus",
+        "quail",
+        "seagull",
+        "porcupine",
+        "sealion",
+        "paper plane",
+        "plastic bag",
+        "sky",
+        "cliff",
+        "mountain",
+        "prey",
+        "nest",
+        "binoculars",
+        "birdwatcher",
+        "camera",
+        "tree",
+        "rock face"
+      ],
+      "pheasant": [
+        "oriole",
+        "osprey",
+        "peregine falcon",
+        "pteropus",
+        "quail",
+        "seagull",
+        "porcupine",
+        "sealion",
+        "paper plane",
+        "plastic bag",
+        "field",
+        "grass",
+        "forest edge",
+        "hunter",
+        "shotgun",
+        "dog",
+        "fence",
+        "farm",
+        "bushes",
+        "fallen leaves"
+      ],
+      "phonograph": [
+        "nintendo 3ds",
+        "nintendo gba",
+        "nintendo sp",
+        "nintendo switch",
+        "nintendo wiiu",
+        "pspgo",
+        "reflex camera",
+        "rice cooker",
+        "rocking chair",
+        "rubber eraser",
+        "vinyl records",
+        "turntable",
+        "speakers",
+        "vintage furniture",
+        "living room",
+        "music collector",
+        "album covers",
+        "needle",
+        "amplifier",
+        "music notes"
+      ],
+      "photocopier": [
+        "reflex camera",
+        "rice cooker",
+        "rubber eraser",
+        "ruler",
+        "pencil sharpener1",
+        "plastic bag",
+        "paper plane",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "office",
+        "desk",
+        "paper tray",
+        "computer",
+        "printer",
+        "filing cabinet",
+        "employee",
+        "toner cartridge",
+        "staplers",
+        "paper clips"
+      ],
+      "pidan": [
+        "poached egg",
+        "quail egg",
+        "pumpkin pie",
+        "potato chips",
+        "pizza",
+        "onion",
+        "oyster",
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "plate",
+        "chopsticks",
+        "soy sauce",
+        "restaurant table",
+        "tea cup",
+        "menu",
+        "waiter",
+        "kitchen",
+        "dining room",
+        "napkin"
+      ],
+      "pizza": [
+        "pidan",
+        "poached egg",
+        "quail egg",
+        "pumpkin pie",
+        "potato chips",
+        "onion",
+        "oyster",
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "pizza box",
+        "oven",
+        "pizza cutter",
+        "plate",
+        "soda",
+        "napkins",
+        "table",
+        "restaurant",
+        "chef",
+        "menu"
+      ],
+      "plastic bag": [
+        "rubber eraser",
+        "ruler",
+        "pencil sharpener1",
+        "paper plane",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "screw",
+        "reel",
+        "reflex camera",
+        "grocery store",
+        "shopping cart",
+        "cashier",
+        "products",
+        "receipt",
+        "customer",
+        "shelves",
+        "fruit stand",
+        "vegetable aisle",
+        "checkout counter"
+      ],
+      "poached egg": [
+        "pidan",
+        "quail egg",
+        "pumpkin pie",
+        "potato chips",
+        "pizza",
+        "onion",
+        "oyster",
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "plate",
+        "toast",
+        "fork",
+        "kitchen",
+        "stove",
+        "pan",
+        "salt and pepper",
+        "chef",
+        "breakfast table",
+        "coffee cup"
+      ],
+      "polo shirt": [
+        "net surface shoes",
+        "rubber eraser",
+        "ruler",
+        "plastic bag",
+        "pencil sharpener1",
+        "rugby ball",
+        "rocking chair",
+        "reflex camera",
+        "rice cooker",
+        "reel",
+        "clothing store",
+        "hanger",
+        "fitting room",
+        "mirror",
+        "cash register",
+        "mannequin",
+        "price tag",
+        "shopping bag",
+        "clothing rack",
+        "salesperson"
+      ],
+      "porcupine": [
+        "oriole",
+        "osprey",
+        "peregine falcon",
+        "pheasant",
+        "pteropus",
+        "quail",
+        "seagull",
+        "sealion",
+        "paper plane",
+        "plastic bag",
+        "forest",
+        "rocks",
+        "grass",
+        "fallen leaves",
+        "tree trunk",
+        "bushes",
+        "night sky",
+        "moonlight",
+        "wildlife camera",
+        "animal tracks"
+      ],
+      "potato chips": [
+        "pidan",
+        "poached egg",
+        "quail egg",
+        "pumpkin pie",
+        "pizza",
+        "onion",
+        "oyster",
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "couch",
+        "TV",
+        "remote control",
+        "soda can",
+        "snack bowl",
+        "coffee table",
+        "living room",
+        "movie night",
+        "friends",
+        "napkins"
+      ],
+      "pspgo": [
+        "nintendo 3ds",
+        "nintendo gba",
+        "nintendo sp",
+        "nintendo switch",
+        "nintendo wiiu",
+        "reflex camera",
+        "rubick cube",
+        "plastic bag",
+        "ruler",
+        "rubber eraser",
+        "backpack",
+        "charging cable",
+        "headphones",
+        "game case",
+        "memory card",
+        "travel case",
+        "screen protector",
+        "stylus",
+        "gaming magazine",
+        "portable charger"
+      ],
+      "pteropus": [
+        "oriole",
+        "osprey",
+        "peregine falcon",
+        "pheasant",
+        "quail",
+        "seagull",
+        "porcupine",
+        "sealion",
+        "paper plane",
+        "plastic bag",
+        "tropical trees",
+        "fruit",
+        "night sky",
+        "moon",
+        "jungle",
+        "cave",
+        "insects",
+        "wildlife photographer",
+        "camera trap",
+        "forest canopy"
+      ],
+      "pumpkin pie": [
+        "pidan",
+        "poached egg",
+        "quail egg",
+        "potato chips",
+        "pizza",
+        "onion",
+        "oyster",
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "plate",
+        "fork",
+        "whipped cream",
+        "table",
+        "napkin",
+        "coffee cup",
+        "thanksgiving decorations",
+        "kitchen",
+        "oven mitt",
+        "pie server"
+      ],
+      "pyramid": [
+        "parthenon",
+        "samarra mosque",
+        "santa sledge",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "rubber eraser",
+        "desert",
+        "sand",
+        "camels",
+        "tourists",
+        "sphinx",
+        "palm trees",
+        "archaeological site",
+        "tour guide",
+        "ancient artifacts",
+        "souvenir stand"
+      ],
+      "pyramid cube": [
+        "pyraminx",
+        "rubick cube",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "rubber eraser",
+        "ruler",
+        "screw",
+        "reel",
+        "reflex camera",
+        "desk",
+        "competition timer",
+        "puzzle mat",
+        "lubricant",
+        "cube stand",
+        "cube bag",
+        "instructional book",
+        "other puzzles",
+        "stopwatch",
+        "cube solver"
+      ],
+      "pyraminx": [
+        "pyramid cube",
+        "rubick cube",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "rubber eraser",
+        "ruler",
+        "screw",
+        "reel",
+        "reflex camera",
+        "desk",
+        "competition timer",
+        "puzzle mat",
+        "lubricant",
+        "cube stand",
+        "cube bag",
+        "instructional book",
+        "other puzzles",
+        "stopwatch",
+        "cube solver"
+      ],
+      "quail": [
+        "oriole",
+        "osprey",
+        "peregine falcon",
+        "pheasant",
+        "pteropus",
+        "seagull",
+        "porcupine",
+        "sealion",
+        "paper plane",
+        "plastic bag",
+        "grass",
+        "bushes",
+        "field",
+        "farm",
+        "nest",
+        "eggs",
+        "feathers",
+        "hunter",
+        "dog",
+        "birdcage"
+      ],
+      "quail egg": [
+        "pidan",
+        "poached egg",
+        "pumpkin pie",
+        "potato chips",
+        "pizza",
+        "onion",
+        "oyster",
+        "plastic bag",
+        "rubber eraser",
+        "ruler",
+        "plate",
+        "nest",
+        "incubator",
+        "quail",
+        "farm",
+        "kitchen",
+        "egg carton",
+        "cooking pan",
+        "salt and pepper",
+        "chef"
+      ],
+      "rally car": [
+        "oiltank car",
+        "santa sledge",
+        "rubber eraser",
+        "ruler",
+        "screw",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "pyramid",
+        "rocking chair",
+        "dirt road",
+        "spectators",
+        "pit crew",
+        "racing flags",
+        "sponsor logos",
+        "helmet",
+        "driver",
+        "co-driver",
+        "timing equipment",
+        "safety barriers"
+      ],
+      "reel": [
+        "reflex camera",
+        "rice cooker",
+        "rocking chair",
+        "rubber eraser",
+        "ruler",
+        "screw",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "pyramid cube",
+        "fishing rod",
+        "boat",
+        "lake",
+        "river",
+        "fisherman",
+        "tackle box",
+        "bait",
+        "fish",
+        "life jacket",
+        "fishing line"
+      ],
+      "reflex camera": [
+        "nintendo 3ds",
+        "nintendo gba",
+        "nintendo sp",
+        "nintendo switch",
+        "nintendo wiiu",
+        "pspgo",
+        "reel",
+        "rubber eraser",
+        "ruler",
+        "pencil sharpener1",
+        "tripod",
+        "camera bag",
+        "lens cap",
+        "memory card",
+        "photographer",
+        "studio lights",
+        "backdrop",
+        "model",
+        "photo editing software",
+        "camera strap"
+      ],
+      "rice cooker": [
+        "pidan",
+        "poached egg",
+        "quail egg",
+        "pumpkin pie",
+        "potato chips",
+        "pizza",
+        "onion",
+        "oyster",
+        "plastic bag",
+        "rubber eraser",
+        "kitchen counter",
+        "rice",
+        "measuring cup",
+        "spatula",
+        "steam",
+        "power outlet",
+        "cookbook",
+        "sink",
+        "chopsticks",
+        "plate"
+      ],
+      "rocking chair": [
+        "rubber eraser",
+        "ruler",
+        "screw",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "reflex camera",
+        "living room",
+        "fireplace",
+        "rug",
+        "bookshelf",
+        "lamp",
+        "window",
+        "curtains",
+        "side table",
+        "blanket",
+        "family photos"
+      ],
+      "rubber eraser": [
+        "ruler",
+        "pencil sharpener1",
+        "plastic bag",
+        "paper plane",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "screw",
+        "reel",
+        "reflex camera",
+        "desk",
+        "pencil",
+        "notebook",
+        "pen",
+        "pencil case",
+        "paper",
+        "textbook",
+        "calculator",
+        "highlighter",
+        "backpack"
+      ],
+      "rubick cube": [
+        "pyramid cube",
+        "pyraminx",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "rubber eraser",
+        "ruler",
+        "screw",
+        "reel",
+        "reflex camera",
+        "desk",
+        "competition timer",
+        "puzzle mat",
+        "lubricant",
+        "cube stand",
+        "cube bag",
+        "instructional book",
+        "other puzzles",
+        "stopwatch",
+        "cube solver"
+      ],
+      "rugby ball": [
+        "net surface shoes",
+        "polo shirt",
+        "rubber eraser",
+        "ruler",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "field",
+        "goal posts",
+        "players",
+        "referee",
+        "stadium",
+        "spectators",
+        "team bench",
+        "scoreboard",
+        "grass",
+        "jersey"
+      ],
+      "ruler": [
+        "rubber eraser",
+        "pencil sharpener1",
+        "plastic bag",
+        "paper plane",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "screw",
+        "reel",
+        "reflex camera",
+        "desk",
+        "pencil",
+        "notebook",
+        "protractor",
+        "compass",
+        "calculator",
+        "textbook",
+        "graph paper",
+        "pen",
+        "backpack"
+      ],
+      "samarra mosque": [
+        "pyramid",
+        "parthenon",
+        "santa sledge",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "rubber eraser",
+        "minaret",
+        "prayer rugs",
+        "dome",
+        "calligraphy",
+        "courtyard",
+        "ablution fountain",
+        "worshippers",
+        "imam",
+        "Islamic architecture",
+        "shoe rack"
+      ],
+      "santa sledge": [
+        "pyramid",
+        "samarra mosque",
+        "parthenon",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "rubber eraser",
+        "reindeer",
+        "snow",
+        "presents",
+        "Christmas tree",
+        "Santa Claus",
+        "night sky",
+        "stars",
+        "moon",
+        "rooftops",
+        "chimney"
+      ],
+      "screw": [
+        "rubber eraser",
+        "ruler",
+        "plastic bag",
+        "paper plane",
+        "pencil sharpener1",
+        "pyramid cube",
+        "pyraminx",
+        "rubick cube",
+        "reel",
+        "reflex camera",
+        "toolbox",
+        "screwdriver",
+        "nuts",
+        "bolts",
+        "wood",
+        "metal",
+        "drill",
+        "workbench",
+        "hardware store",
+        "construction site"
+      ],
+      "seagull": [
+        "oriole",
+        "osprey",
+        "peregine falcon",
+        "pheasant",
+        "pteropus",
+        "quail",
+        "porcupine",
+        "sealion",
+        "paper plane",
+        "plastic bag",
+        "beach",
+        "ocean",
+        "sky",
+        "rocks",
+        "pier",
+        "boat",
+        "fish",
+        "waves",
+        "sand",
+        "lighthouse"
+      ],
+      "sealion": [
+        "oriole",
+        "osprey",
+        "peregine falcon",
+        "pheasant",
+        "pteropus",
+        "quail",
+        "seagull",
+        "porcupine",
+        "paper plane",
+        "plastic bag",
+        "beach",
+        "ocean",
+        "rocks",
+        "fish",
+        "waves",
+        "zoo",
+        "trainer",
+        "tourists",
+        "camera",
+        "ball"
+      ],
+        "shower curtain": [
+          "bathroom", "toilet", "sink", "bathtub", "towel", "mirror", "tile", "soap", "toothbrush", "shampoo",
+          "bath mat", "toilet paper", "water heater", "window", "plant", "laundry basket", "hair dryer", "scale", "cabinet", "ventilation fan"
+        ],
+        "shumai": [
+          "plate", "table", "chopsticks", "soy sauce", "restaurant", "dim sum basket", "tea cup", "napkin", "dining room", "kitchen",
+          "chef", "menu", "waiter", "chair", "tablecloth", "other dumplings", "steamer", "decorative plant", "wall art", "condiment holder"
+        ],
+        "siamang": [
+          "tree", "forest", "branch", "leaves", "sky", "jungle", "other primates", "birds", "insects", "vines",
+          "rocks", "ground", "water", "fruits", "flowers", "moss", "ferns", "bamboo", "fallen logs", "sunlight patches"
+        ],
+        "sled": [
+          "snow", "hill", "trees", "sky", "mountains", "people", "winter clothing", "snowman", "ski resort", "footprints",
+          "snowplow", "cabin", "snowflakes", "ice", "winter sports equipment", "sun", "clouds", "frozen lake", "pine trees", "wildlife"
+        ],
+        "snow leopard": [
+          "rocks", "snow", "mountains", "sky", "grass", "clouds", "trees", "cliffs", "streams", "other wildlife",
+          "caves", "boulders", "ice", "shrubs", "valleys", "prey animals", "birds", "moss", "lichen", "mountain flowers"
+        ],
+        "snowman": [
+          "snow", "trees", "houses", "people", "sky", "sled", "winter clothing", "Christmas decorations", "snowflakes", "mountains",
+          "fence", "cars", "birds", "sun", "clouds", "snowplow", "footprints", "street lamps", "icicles", "smoke from chimneys"
+        ],
+        "snowplow": [
+          "snow", "road", "cars", "buildings", "trees", "sky", "street lights", "traffic signs", "people", "sidewalks",
+          "parked vehicles", "houses", "mountains", "clouds", "bridges", "guardrails", "mailboxes", "fire hydrants", "telephone poles", "bus stops"
+        ],
+        "soap": [
+          "sink", "bathroom", "towel", "shower curtain", "bathtub", "toilet", "mirror", "tile", "toothbrush", "water",
+          "soap dish", "shampoo bottles", "washcloth", "hand sanitizer", "cabinet", "bathroom scale", "trash can", "toilet paper", "bath mat", "shower head"
+        ],
+        "soymilk machine": [
+          "kitchen counter", "sink", "refrigerator", "stove", "cabinets", "utensils", "coffee maker", "toaster", "microwave", "blender",
+          "dish rack", "kitchen towels", "fruit bowl", "cutting board", "spice rack", "cookbook", "kitchen scale", "oven mitts", "kitchen clock", "plants"
+        ],
+        "speedboat": [
+          "water", "sky", "clouds", "shore", "other boats", "people", "docks", "buoys", "waves", "seagulls",
+          "islands", "lighthouse", "beach", "rocks", "fish", "sun", "jet skis", "coastal buildings", "marine life", "water skiers"
+        ],
+        "spiderman": [
+          "buildings", "sky", "cars", "people", "streets", "billboards", "traffic lights", "trees", "bridges", "skyscrapers",
+          "clouds", "helicopters", "police vehicles", "construction sites", "crowds", "newspaper stands", "fire escapes", "water towers", "street lamps", "scaffolding"
+        ],
+        "spinach": [
+          "plate", "fork", "table", "kitchen", "other vegetables", "salad bowl", "cutting board", "knife", "sink", "stove",
+          "refrigerator", "olive oil bottle", "salt shaker", "pepper grinder", "cooking utensils", "herbs", "lemon", "garlic", "cooking pot", "colander"
+        ],
+        "stealth aircraft": [
+          "sky", "clouds", "runway", "hangar", "other aircraft", "airport buildings", "control tower", "ground crew", "radar equipment", "fuel trucks",
+          "mountains", "trees", "military personnel", "communication antennas", "weather stations", "maintenance vehicles", "landing lights", "taxiways", "satellite dishes", "camouflage netting"
+        ],
+        "steering wheel": [
+          "dashboard", "windshield", "seats", "gear shift", "radio", "air vents", "speedometer", "fuel gauge", "ignition", "pedals",
+          "rearview mirror", "side mirrors", "car door", "seatbelts", "steering column", "headlight controls", "wiper controls", "glove compartment", "center console", "sun visors"
+        ],
+        "stingray": [
+          "water", "sand", "coral", "fish", "seaweed", "rocks", "bubbles", "shells", "sea turtle", "scuba diver",
+          "sunlight rays", "ocean floor", "other marine life", "underwater plants", "shipwreck", "colorful fish", "anemones", "sea urchins", "starfish", "underwater camera"
+        ],
+        "stone lion": [
+          "steps", "building", "plaza", "people", "trees", "sky", "fountain", "statues", "flowers", "benches",
+          "lampposts", "pathways", "grass", "birds", "sculptures", "tourists", "flags", "railings", "architectural details", "plaques"
+        ],
+        "stonechat": [
+          "grass", "rocks", "sky", "flowers", "trees", "bushes", "insects", "fence", "field", "other birds",
+          "river", "clouds", "sun", "mountain", "farmland", "worms", "berries", "seeds", "twigs", "moss"
+        ],
+        "stork": [
+          "nest", "trees", "sky", "grass", "water", "other birds", "buildings", "clouds", "fields", "powerlines",
+          "rocks", "insects", "fish", "reeds", "flowers", "farm animals", "fences", "roads", "wetlands", "farmhouses"
+        ],
+        "strawberry": [
+          "plate", "cream", "chocolate", "other fruits", "table", "kitchen", "cake", "ice cream", "mint leaves", "sugar",
+          "whipped cream", "fork", "napkin", "cutting board", "knife", "bowl", "jam jar", "blender", "refrigerator", "fruit basket"
+        ],
+        "sulphur butterfly": [
+          "flowers", "leaves", "grass", "sky", "trees", "other insects", "sun", "clouds", "water", "rocks",
+          "soil", "shrubs", "butterflies", "bees", "birds", "garden", "fence", "pathway", "sunlight", "shadows"
+        ],
+        "sushi": [
+          "plate", "chopsticks", "soy sauce", "wasabi", "ginger", "table", "restaurant", "tea cup", "sake bottle", "napkin",
+          "menu", "chef", "other Japanese dishes", "bamboo mat", "decorative plants", "wall art", "fish tank", "counter", "wooden table", "lantern"
+        ],
+        "swan": [
+          "water", "reeds", "trees", "sky", "grass", "other birds", "flowers", "rocks", "clouds", "fish",
+          "boat", "bridge", "ducks", "lily pads", "shoreline", "people", "benches", "fountain", "park", "reflections"
+        ],
+        "sydney opera house": [
+          "harbor", "water", "sky", "boats", "bridge", "buildings", "people", "trees", "clouds", "ferries",
+          "seagulls", "city skyline", "tourists", "flags", "street lamps", "cars", "restaurants", "cruise ships", "gardens", "street performers"
+        ],
+        "taj mahal": [
+          "gardens", "water", "sky", "people", "trees", "clouds", "birds", "other buildings", "fountains", "pathways",
+          "tourists", "guards", "flags", "flowers", "benches", "souvenir shops", "tour guides", "religious symbols", "cameras", "reflections"
+        ],
+        "tiltrotor": [
+          "runway", "sky", "clouds", "hangar", "other aircraft", "airport buildings", "control tower", "ground crew", "vehicles", "grass",
+          "mountains", "trees", "fuel trucks", "landing pad", "radar equipment", "communication antennas", "weather stations", "maintenance facilities", "safety vehicles", "windsock"
+        ],
+        "toaster": [
+          "kitchen counter", "bread", "plate", "sink", "refrigerator", "coffee maker", "microwave", "cabinets", "utensils", "fruit bowl",
+          "dish rack", "kitchen towels", "oven", "spice rack", "cutting board", "knife block", "electrical outlet", "kitchen clock", "cookbook", "plants"
+        ],
+        "transport helicopter": [
+          "sky", "clouds", "landing pad", "buildings", "trees", "people", "vehicles", "mountains", "water", "other aircraft",
+          "control tower", "hangar", "runway", "fuel trucks", "ground crew", "communication antennas", "windsock", "safety vehicles", "cargo containers", "military personnel"
+        ],
+        "treadmill": [
+          "gym equipment", "mirrors", "people", "weights", "exercise balls", "water bottles", "towels", "gym floor", "windows", "TV screens",
+          "fans", "gym bags", "yoga mats", "trainers", "wall clock", "motivational posters", "gym lockers", "benches", "sanitizing stations", "music speakers"
+        ],
+        "truss bridge": [
+          "water", "sky", "clouds", "boats", "cars", "trees", "buildings", "people", "birds", "riverbank",
+          "other bridges", "mountains", "traffic", "pedestrians", "railings", "signs", "lampposts", "rocks", "plants", "fishing spots"
+        ],
+        "tunnel": [
+          "cars", "road", "lights", "walls", "signs", "traffic", "ventilation systems", "emergency phones", "lane markings", "walkways",
+          "cameras", "exhaust fans", "fire extinguishers", "drainage systems", "reflectors", "speed limit signs", "entrance/exit", "vehicles", "trucks", "maintenance access points"
+        ],
+        "twin tower": [
+          "sky", "clouds", "other buildings", "streets", "cars", "people", "trees", "park", "fountain", "flags",
+          "birds", "helicopters", "antennas", "billboards", "construction cranes", "pedestrians", "traffic lights", "sidewalks", "buses", "subway entrances"
+        ],
+        "vacuum cup": [
+          "table", "kitchen counter", "sink", "refrigerator", "other kitchenware", "food", "drinks", "people", "chairs", "cabinets",
+          "stove", "microwave", "dish rack", "coffee maker", "fruit bowl", "cutting board", "utensils", "napkins", "placemats", "kitchen towels"
+        ],
+        "villa savoye": [
+          "grass", "trees", "sky", "clouds", "driveway", "cars", "people", "flowers", "sculptures", "walkways",
+          "other buildings", "fence", "lawn furniture", "pool", "garden", "patio", "sun", "shadows", "birds", "architectural details"
+        ],
+        "vinyl": [
+          "turntable", "speakers", "shelf", "other records", "music posters", "furniture", "plants", "lighting", "audio equipment", "books",
+          "wall art", "carpet", "curtains", "CD collection", "music magazines", "record player", "headphones", "album covers", "stereo system", "record cleaning kit"
+        ],
+        "wagtail": [
+          "grass", "trees", "sky", "flowers", "water", "rocks", "insects", "other birds", "fence", "leaves",
+          "branches", "seeds", "worms", "berries", "path", "soil", "shrubs", "sunlight", "shadows", "moss"
+        ],
+        "wandering albatross": [
+          "ocean", "sky", "clouds", "waves", "other seabirds", "fish", "rocks", "islands", "ships", "cliffs",
+          "sea foam", "seaweed", "beach", "icebergs", "wind", "sun", "marine life", "water reflections", "horizon", "storm clouds"
+        ],
+        "warehouse tray": [
+          "shelves", "boxes", "pallets", "forklifts", "workers", "conveyor belts", "labels", "storage racks", "inventory", "machinery",
+          "crates", "safety signs", "loading dock", "packaging materials", "hand trucks", "barcode scanners", "overhead lights", "safety equipment", "warehouse floors", "computer terminals"
+        ],
+        "warplane": [
+          "runway", "sky", "clouds", "hangar", "other aircraft", "control tower", "ground crew", "fuel trucks", "radar equipment", "military personnel",
+          "mountains", "trees", "communication antennas", "weather stations", "maintenance vehicles", "landing lights", "taxiways", "camouflage netting", "weapons", "safety vehicles"
+        ],
+        "wasp": [
+          "flowers", "leaves", "grass", "sky", "trees", "other insects", "fruits", "wood", "nest", "water",
+          "rocks", "soil", "pollen", "nectar", "butterflies", "bees", "birds", "spider webs", "garden", "human structures"
+        ],
+        "water buffalo": [
+          "grass", "water", "mud", "trees", "sky", "birds", "other animals", "farmers", "rice fields", "fences",
+          "bushes", "insects", "mountains", "clouds", "farm buildings", "agricultural equipment", "hay", "river", "bridges", "traditional houses"
+        ],
+        "water heater": [
+          "walls", "pipes", "floor", "electrical panel", "utility room", "tools", "other appliances", "thermostat", "ventilation", "insulation",
+          "storage boxes", "cleaning supplies", "fuse box", "water meter", "drain", "safety signs", "workbench", "ladder", "shelves", "maintenance equipment"
+        ],
+        "wheelchair": [
+          "people", "hospital", "ramp", "doors", "elevator", "hallway", "nurses", "doctors", "other patients", "medical equipment",
+          "waiting room", "reception desk", "signs", "plants", "windows", "parking lot", "bathroom", "cafeteria", "gift shop", "information desk"
+        ],
+        "whippet": [
+          "grass", "trees", "sky", "people", "other dogs", "leash", "park bench", "flowers", "pathway", "ball",
+          "dog toys", "water bowl", "dog house", "fence", "bushes", "rocks", "leaves", "sticks", "sidewalk", "cars"
+        ],
+        "white wolf": [
+          "snow", "trees", "rocks", "sky", "mountains", "other wildlife", "water", "grass", "clouds", "forest",
+          "prey animals", "birds", "moon", "cave", "fallen logs", "bushes", "tracks", "ice", "northern lights", "tundra"
+        ],
+        "wig": [
+          "mirror", "dresser", "makeup", "clothing", "jewelry", "hairbrush", "hair products", "mannequin head", "hat stand", "closet",
+          "chairs", "bed", "vanity table", "hair clips", "hair ties", "scissors", "combs", "hair dryer", "styling tools", "fashion magazines"
+        ],
+        "windmill": [
+          "grass", "sky", "clouds", "trees", "flowers", "farm buildings", "fence", "animals", "crops", "road",
+          "pond", "people", "tractors", "hay bales", "birds", "sun", "other windmills", "farmhouse", "power lines", "farm equipment"
+        ],
+        "window screen": [
+          "window frame", "glass", "curtains", "wall", "room interior", "outdoor view", "plants", "furniture", "light", "insects",
+          "birds", "trees", "sky", "blinds", "air conditioner", "windowsill", "decorations", "dust", "spider web", "cat"
+        ],
+        "wooden boat": [
+          "water", "dock", "sky", "trees", "people", "other boats", "shoreline", "rocks", "clouds", "fish",
+          "fishing gear", "oars", "life jackets", "buoys", "seagulls", "beach", "pier", "lighthouse", "marine equipment", "waves"
+        ],
+        "wooden spoon": [
+          "kitchen counter", "stove", "pot", "pan", "sink", "other utensils", "ingredients", "cutting board", "plate", "bowl",
+          "cookbook", "oven mitts", "dish towel", "spice rack", "food processor", "mixing bowl", "measuring cups", "kitchen scale", "recipe cards", "fruit basket"
+        ],
+        "tower pisa": [
+    "tourists", "sky", "grass", "trees", "clouds", "other buildings", "people taking photos", "souvenir stands", "plaza", "pathways",
+    "benches", "flags", "street lamps", "tour guides", "information boards", "fountains", "statues", "gelato shops", "cafes", "pigeons"
+  ]
+      }
+
+
+
+    
+
+
+
+

@@ -145,10 +145,14 @@ if __name__ == '__main__':
     # Model initialization
     model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
     # utils.set_model_mode(model, training=True)
-    utils.set_train_mode_refiner(model, training=True)
+    utils.set_model_mode_refiner(model, training=True)
+    
     
     
     all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]
+    
+    print("all_trainable_parameter_name",all_trainable_parameter_name)
+    # exit()
         
     if args.load != '':
         model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)

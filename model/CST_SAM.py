@@ -206,7 +206,7 @@ class CST_SAM(nn.Module):
         self.sam_model.eval()
         self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
         self.cmp.eval()
-        self.bst.ecal()
+        self.bst.eval()
         self.bst.domain_branch.eval()
         self.refiner.train()
     
@@ -214,7 +214,12 @@ class CST_SAM(nn.Module):
     def set_val_mode(self):
         for module in self.children():
             module.eval()
-
+    
+    def set_refiner_trainable(self):
+        for p in self.parameters():
+            p.requires_grad = False
+        for p in self.refiner.parameters():
+            p.requires_grad = True
 
     def get_visual_prototype_and_similarity(self, query_feat, support_feats, support_masks):
         # query_feat: [4 197 512] 
