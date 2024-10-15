@@ -8,9 +8,13 @@ import torch
 import PIL.Image as Image
 import numpy as np
 import json
+import copy
+import albumentations as A
+import cv2
+from tqdm import tqdm
 
 class DatasetCOCO(Dataset):
-    def __init__(self, datapath, fold, transform, split, shot, use_original_imgsize):
+    def __init__(self, datapath, fold, transform, split, shot, use_original_imgsize,preload=False):
         self.split = 'val' if split in ['val', 'test'] else 'trn'
         self.fold = fold
         self.nfolds = 4
@@ -25,6 +29,15 @@ class DatasetCOCO(Dataset):
         self.class_ids = self.build_class_ids()
         self.img_metadata_classwise = self.build_img_metadata_classwise()
         self.img_metadata = self.build_img_metadata()
+
+        self.classes = ['person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat', 'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack', 'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball', 'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket', 'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple', 'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair', 'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse', 'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator', 'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush', 'banner', 'blanket', 'branch', 'bridge', 'building', 'bush', 'cabinet', 'cage', 'cardboard', 'carpet', 'ceiling', 'tile ceiling', 'cloth', 'clothes', 'clouds', 'counter', 'cupboard', 'curtain', 'desk', 'dirt', 'door', 'fence', 'marble floor', 'floor', 'stone floor', 'tile floor', 'wood floor', 'flower', 'fog', 'food', 'fruit', 'furniture', 'grass', 'gravel', 'ground', 'hill', 'house', 'leaves', 'light', 'mat', 'metal', 'mirror', 'moss', 'mountain', 'mud', 'napkin', 'net', 'paper', 'pavement', 'pillow', 'plant', 'plastic', 'platform', 'playingfield', 'railing', 'railroad', 'river', 'road', 'rock', 'roof', 'rug', 'salad', 'sand', 'sea', 'shelf', 'sky', 'skyscraper', 'snow', 'solid', 'stairs', 'stone', 'straw', 'structural', 'table', 'tent', 'textile', 'towel', 'tree', 'vegetable', 'brick wall', 'concrete wall', 'wall', 'panel wall', 'stone wall', 'tile wall', 'wood wall', 'water', 'waterdrops', 'blind window', 'window', 'wood'][:80]
+        
+        _json_path = "data/coco_possible_bg_names.json"
+        with open(_json_path, 'r') as f:
+            self.fg_bg_classes = json.load(f)
+
+
+
 
     def __len__(self):
         return len(self.img_metadata) if self.split == 'trn' else 1000
@@ -121,7 +134,8 @@ class DatasetCOCO(Dataset):
             base_path = os.path.join(self.base_path, 'val2014')
         else:
             base_path = os.path.join(self.base_path, 'train2014')
-        query_img = Image.open(os.path.join(base_path, query_name + '.jpg')).convert('RGB')
+        # query_img = Image.open(os.path.join(base_path, query_name + '.jpg')).convert('RGB')
+        query_img = cv2.cvtColor(cv2.imread(os.path.join(self.base_path, query_name)), cv2.COLOR_BGR2RGB)
         query_mask = self.read_mask(query_name)
 
         org_qry_imsize = query_img.size
