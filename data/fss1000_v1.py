@@ -127,7 +127,7 @@ class DatasetFSSV1(Dataset):
         return np.asarray(mask, dtype=np.float32)
 
     def sample_episode(self, idx):
-        query_name = self.img_metadata[idx]
+        query_name = self.img_metadata[idx] 
         class_sample = self.categories.index(query_name.split('/')[-2])
         if self.split == 'val':
             class_sample += 520
@@ -152,13 +152,38 @@ class DatasetFSSV1(Dataset):
             class_ids = range(760, 1000)
         return class_ids
 
+    # def build_img_metadata(self):
+    #     img_metadata = []
+    #     for cat in self.categories:
+    #         img_paths = sorted([path for path in glob.glob('%s/*' % os.path.join(self.base_path, cat))])
+    #         for img_path in img_paths:
+    #             if os.path.basename(img_path).split('.')[1] == 'jpg':
+    #                 img_metadata.append(img_path)
+    #     return img_metadata
+    
     def build_img_metadata(self):
         img_metadata = []
+
+        img_metadata_class_wise = {}
         for cat in self.categories:
+            img_metadata_this_cat = []
             img_paths = sorted([path for path in glob.glob('%s/*' % os.path.join(self.base_path, cat))])
             for img_path in img_paths:
                 if os.path.basename(img_path).split('.')[1] == 'jpg':
-                    img_metadata.append(img_path)
+                    # img_metadata.append(img_path)
+                    img_metadata_this_cat.append(img_path)
+            img_metadata_class_wise[cat] = img_metadata_this_cat
+        
+        # for k,v in img_metadata_class_wise.items():
+        #     print(k, len(v))
+        #     assert len(v) == len(img_metadata_class_wise[self.categories[0]]), "{}_{}".format(k, len(v))
+        
+        # exit()
+
+        for i in range(len(img_metadata_class_wise[self.categories[0]])):
+            for cat in self.categories:
+                img_metadata.append(img_metadata_class_wise[cat][i])
+        
         return img_metadata
 
 

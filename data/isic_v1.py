@@ -106,7 +106,7 @@ class DatasetISICV1(Dataset):
         return  np.asarray(mask, dtype=np.float32)
 
     def sample_episode(self, idx):
-        class_id = idx % len(self.class_ids)
+        class_id = idx % len(self.class_ids)# selecting class uniformly
         class_sample = self.categories[class_id]
 
         query_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]

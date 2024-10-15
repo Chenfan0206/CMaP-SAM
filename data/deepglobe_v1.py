@@ -114,7 +114,7 @@ class DatasetDeepglobeV1(Dataset):
         return np.asarray(mask, dtype=np.float32)
 
     def sample_episode(self, idx):
-        class_id = idx % len(self.class_ids)
+        class_id = idx % len(self.class_ids) # selecting class uniformly
         class_sample = self.categories[class_id]
 
         query_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
@@ -132,6 +132,9 @@ class DatasetDeepglobeV1(Dataset):
         for cat in self.categories:
             os.path.join(self.base_path, cat)
             img_paths = sorted([path for path in glob.glob('%s/*' % os.path.join(self.base_path, cat, 'test', 'origin'))])
+
+            print(cat, len(img_paths))
+            
             for img_path in img_paths:
                 if os.path.basename(img_path).split('.')[1] == 'jpg':
                     img_metadata.append(img_path)
@@ -144,9 +147,12 @@ class DatasetDeepglobeV1(Dataset):
 
         for cat in self.categories:
             img_paths = sorted([path for path in glob.glob('%s/*' % os.path.join(self.base_path, cat, 'test', 'origin'))])
+            print(cat, len(img_paths))
+            
             for img_path in img_paths:
                 if os.path.basename(img_path).split('.')[1] == 'jpg':
                     img_metadata_classwise[cat] += [img_path]
+        exit()
         return img_metadata_classwise
 
 
