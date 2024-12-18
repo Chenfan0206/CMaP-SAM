@@ -98,7 +98,7 @@ class DatasetLungV1(Dataset):
         # query_img = Image.open(os.path.join(self.img_path, os.path.basename(query_id))).convert('RGB')
         query_img_path = query_name.replace('masks', 'CXR_png').replace('_mask', '')
         # query_img = Image.open(query_img_path).convert('RGB')
-        query_img  = cv2.cvtColor(cv2.imread(query_name), cv2.COLOR_BGR2RGB)
+        query_img  = cv2.cvtColor(cv2.imread(query_img_path), cv2.COLOR_BGR2RGB)
         
 
         # support_ids = [os.path.basename(name)[:-9] + '.png' for name in support_names]

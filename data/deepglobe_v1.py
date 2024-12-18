@@ -152,7 +152,7 @@ class DatasetDeepglobeV1(Dataset):
             for img_path in img_paths:
                 if os.path.basename(img_path).split('.')[1] == 'jpg':
                     img_metadata_classwise[cat] += [img_path]
-        exit()
+        # exit()
         return img_metadata_classwise
 
 
