@@ -187,7 +187,7 @@ if __name__ == '__main__':
                 refiner_trainable_num += n_param
             if name.startswith('freq'):
                 freq_trainable_num += n_param
-                print(name, n_param)
+                # print(name, n_param)
         else:
             if name.startswith('sam'):
                 sam_fixed_num += n_param
