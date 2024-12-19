@@ -123,7 +123,7 @@ class FreqFusion(nn.Module):
         
 
         self.swish_glu_amp_list = nn.ModuleList([SwishGLU_amp(channel, channel) for _ in range(l_layer)])
-        self.swish_glu_phase_list = nn.ModuleList([SwishGLU_phase(channel, channel) for _ in range(l_layer)])
+        # self.swish_glu_phase_list = nn.ModuleList([SwishGLU_phase(channel, channel) for _ in range(l_layer)])
         
 
 
@@ -144,7 +144,7 @@ class FreqFusion(nn.Module):
 
         # 对于support 的 amp 和 phase 分别使用query_list的amp和phase作为条件，进行融合，最后返回融合后的特征(Ifft).
         amp_fusion = [self.swish_glu_amp_list[_i](query_list_amp[_i],support_list_amp[_i]) for _i in range(self.l_layer)]
-        phase_fusion = [self.swish_glu_phase_list[_i](query_list_phase[_i],support_list_phase[_i]) for _i in range(self.l_layer)]
+        # phase_fusion = [self.swish_glu_phase_list[_i](query_list_phase[_i],support_list_phase[_i]) for _i in range(self.l_layer)]
 
         # for item in amp_fusion:
         #     query_amp, support_amp = item
@@ -159,7 +159,7 @@ class FreqFusion(nn.Module):
         # exit()
 
         support_list_amp, query_list_amp = [item[1] for item in amp_fusion], [item[0] for item in amp_fusion]
-        support_list_phase, query_list_phase = [item[1] for item in phase_fusion], [item[0] for item in phase_fusion]
+        # support_list_phase, query_list_phase = [item[1] for item in phase_fusion], [item[0] for item in phase_fusion]
 
         query_fren_list = [torch.polar(query_list_amp[i], query_list_phase[i]) for i in range(self.l_layer)]
         query_list = [torch.fft.ifft2(torch.fft.ifftshift(query_fren_list[i])).real for i in range(self.l_layer)]
