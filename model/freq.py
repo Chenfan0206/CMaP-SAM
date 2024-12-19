@@ -158,6 +158,8 @@ class FreqFusion(nn.Module):
         #     print(support_phase.shape,support_phase.min(),support_phase.max())
         # exit()
 
+        support_list_amp, query_list_amp = [item[1] for item in amp_fusion], [item[0] for item in amp_fusion]
+        support_list_phase, query_list_phase = [item[1] for item in phase_fusion], [item[0] for item in phase_fusion]
 
         query_fren_list = [torch.polar(query_list_amp[i], query_list_phase[i]) for i in range(self.l_layer)]
         query_list = [torch.fft.ifft2(torch.fft.ifftshift(query_fren_list[i])).real for i in range(self.l_layer)]
