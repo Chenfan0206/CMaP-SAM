@@ -25,6 +25,7 @@ from typing import Dict, Tuple, List
 import hashlib
 
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
+from .freq import FreqFusion
 
 def unnorm(img,mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711]):
     device = img.device
@@ -209,6 +210,8 @@ class CST_SAM(nn.Module):
             self.text_features[benchmark] = text_features
 
         
+        self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
+        self.freq_fusion_256 = FreqFusion(l_layer=4, channel=256)
 
         self.set_train_mode()
 
@@ -221,6 +224,8 @@ class CST_SAM(nn.Module):
         self.bst.train()
         self.bst.domain_branch.eval()
         self.refiner.train()
+        self.freq_fusion_256.train()
+        self.freq_fusion_768.train()
         
     def set_train_mode_refiner(self):
         self.vlm_backbone.eval()
@@ -229,6 +234,8 @@ class CST_SAM(nn.Module):
         self.cmp.eval()
         self.bst.eval()
         self.bst.domain_branch.eval()
+        self.freq_fusion_256.eval()
+        self.freq_fusion_768.eval()
         self.refiner.train()
     
 
@@ -416,6 +423,26 @@ class CST_SAM(nn.Module):
 
         return fg_support_proto, bg_support_proto
 
+    
+    def freq_fusion(self, support_feats, query_feats,bs):
+        support_feats = [einops.rearrange(item, '(b k) c h w -> b k c h w', b=bs) for item in support_feats]
+        query_feats = [item.unsqueeze(1) for item in query_feats]
+        
+        if support_feats[0].shape[2] == 768:
+            support_feats, query_feats = self.freq_fusion_768(support_feats, query_feats)
+        else:
+            support_feats, query_feats = self.freq_fusion_256(support_feats, query_feats)
+        
+        support_feats = [einops.rearrange(item, 'b k c h w -> (b k) c h w', b=bs) for item in support_feats]
+        query_feats = [item.squeeze(1) for item in query_feats]
+
+        # for item in support_feats:
+        #     print(item.shape)
+        # for item in query_feats:
+        #     print(item.shape)
+        # exit()
+
+        return support_feats, query_feats    
 
     
     def forward(self, batch, training,benchmark="pascal_all"):
@@ -570,8 +597,14 @@ class CST_SAM(nn.Module):
             # query_sam_feat = self.sam_model.image_encoder(renorm_query_img) # 4 256 64 64
             # query_sam_feats = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
             query_sam_feats_25811, query_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
+            # print("query_sam_feats_25811","query_sam_feats_1234")
+            # for item in query_sam_feats_25811:
+            #     print(item.shape)
+            # for item in query_sam_feats_1234:
+            #     print(item.shape)
+            # # exit()
         ## 增加query， 用SAM 的来的前景和背景原型
-        query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
+        # query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
 
 
         ## 增加support, 用SAM 的来的前景和背景原型
@@ -579,8 +612,61 @@ class CST_SAM(nn.Module):
             # support_imgs  = batch["support_imgs"]
             renorm_support_img = renorm(support_imgs) # 4 3 224 224
             renorm_support_img = torch.nn.functional.interpolate(renorm_support_img, size=(1024,1024), mode='bilinear', align_corners=False)
-            support_sam_feat = self.sam_model.image_encoder(renorm_support_img) # 4 256 64 64
-            support_sam_feats = einops.rearrange(support_sam_feat, '(b n) c h w -> b n c h w', b=bs) # 4 256 64 64
+            support_sam_feats_25811, support_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_support_img)
+            # print("support_sam_feats_25811","support_sam_feats_1234")
+            # for item in support_sam_feats_25811:
+            #     print(item.shape)
+            # for item in support_sam_feats_1234:
+            #     print(item.shape)
+            # exit() 
+        # support_sam_feat = self.sam_model.image_encoder(renorm_support_img) # 4 256 64 64
+
+        ## perform frequency interaction
+
+        # print("support_sam_feats_25811")
+        # for item in support_sam_feats_25811:
+        #     print(item.shape)
+        # print("query_sam_feats_25811")
+        # for item in query_sam_feats_25811:
+        #     print(item.shape)
+        # print("support_sam_feats_1234")
+        # for item in support_sam_feats_1234:
+        #     print(item.shape)
+        # print("query_sam_feats_1234")
+        # for item in query_sam_feats_1234:
+        #     print(item.shape)
+        # exit()
+
+
+        support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs)
+        support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs)
+
+        
+        # # print("support_sam_feats_25811")
+        # for item in support_sam_feats_25811:
+        #     print(item.shape)
+        # print("query_sam_feats_25811")
+        # for item in query_sam_feats_25811:
+        #     print(item.shape)
+        # print("support_sam_feats_1234")
+        # for item in support_sam_feats_1234:
+        #     print(item.shape)
+        # print("query_sam_feats_1234")
+        # for item in query_sam_feats_1234:
+        #     print(item.shape)
+        # exit()
+
+
+        query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
+
+
+
+        support_sam_feat = support_sam_feats_25811[-1]
+        support_sam_feats = einops.rearrange(support_sam_feat, '(b n) c h w -> b n c h w', b=bs) # 4 256 64 64
+        # print(support_sam_feats.shape)
+        # for item in support_sam_feats:
+        #     print(item.shape)
+        # exit()
         support_proto_SAM = self.get_support_prototype_SAM_Nway(support_sam_feats, batch["support_masks"])
 
 

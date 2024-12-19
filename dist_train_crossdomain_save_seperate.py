@@ -170,6 +170,8 @@ if __name__ == '__main__':
     refiner_trainable_num = 0
     sam_fixed_num = 0
     vlm_fixed_num = 0
+    
+    freq_trainable_num = 0
     for name, p in model.named_parameters():
         n_param = model.state_dict()[name].view(-1).size(0)
         # print(name, n_param)
@@ -183,6 +185,9 @@ if __name__ == '__main__':
                 sam_trainable_num += n_param
             if name.startswith('refiner'):
                 refiner_trainable_num += n_param
+            if name.startswith('freq'):
+                freq_trainable_num += n_param
+                print(name, n_param)
         else:
             if name.startswith('sam'):
                 sam_fixed_num += n_param
@@ -214,6 +219,7 @@ if __name__ == '__main__':
         Logger.info('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
         Logger.info('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
         Logger.info('refiner_trainable_num: {} M'.format(refiner_trainable_num/1e6))
+        Logger.info('freq_trainable_num: {} M'.format(freq_trainable_num/1e6))
         Logger.info("-----------"*5)
     # exit()
    
