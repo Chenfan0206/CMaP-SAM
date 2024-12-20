@@ -424,10 +424,13 @@ class CST_SAM(nn.Module):
         return fg_support_proto, bg_support_proto
 
     
-    def freq_fusion(self, support_feats, query_feats,bs):
+    def freq_fusion(self, support_feats, query_feats,bs,support_masks=None):
         support_feats = [einops.rearrange(item, '(b k) c h w -> b k c h w', b=bs) for item in support_feats]
         query_feats = [item.unsqueeze(1) for item in query_feats]
         
+        if support_masks is not None:
+            support_masks = F.interpolate(support_masks, size=support_feats[0].shape[-2:], mode='bilinear', align_corners=False)
+            support_feats = [item * support_masks.unsqueeze(2) for item in support_feats]
         if support_feats[0].shape[2] == 768:
             support_feats, query_feats = self.freq_fusion_768(support_feats, query_feats)
         else:
@@ -638,10 +641,13 @@ class CST_SAM(nn.Module):
         # exit()
 
 
-        support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs)
-        support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs)
+        # support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs)
+        # support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs)
 
         
+        support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"])
+        support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"])
+
         # # print("support_sam_feats_25811")
         # for item in support_sam_feats_25811:
         #     print(item.shape)
