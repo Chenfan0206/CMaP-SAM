@@ -3,33 +3,51 @@ import torch.nn as nn
 import torch.nn.functional as F
 import einops
 
-class SwishGLU_amp(nn.Module):
-    def __init__(self, in_channel, out_channel):
-        super(SwishGLU_amp, self).__init__()
+
+class SpatialNorm(nn.Module):
+    """
+    Spatially conditioned normalization as defined in https://arxiv.org/abs/2209.09002
+    """
+
+    def __init__(
+        self,
+        x_channel,
+        c_channel,
+    ):
+        super().__init__()
         block_num = 16
-        # self.conv_x = nn.Conv2d(in_channel, out_channel, 3, 1, 1)
-        # self.conv_c = nn.Conv2d(in_channel, out_channel, 3, 1, 1)
-        self.conv_x = nn.Sequential(
-            nn.Conv2d(in_channel, in_channel//block_num, 3, 1, 1, groups=in_channel//block_num),
-            nn.SiLU(),
-            nn.Conv2d(in_channel//block_num, out_channel, 1)
-        )
-        self.conv_c = nn.Sequential(
-            nn.Conv2d(in_channel, in_channel//block_num, 3, 1, 1, groups=in_channel//block_num),
-            nn.SiLU(),
-            nn.Conv2d(in_channel//block_num, out_channel, 1)
-        )
-        self.x_weight = nn.Parameter(torch.zeros(out_channel))
-        self.c_weight = nn.Parameter(torch.zeros(out_channel))
 
-    def swish(self, x):
-        return x * torch.sigmoid(x)
+        ## norm x with c
+        self.norm_layer_x = nn.GroupNorm(num_channels=x_channel, num_groups=32, eps=1e-6, affine=True)
+        self.conv_y_x = nn.Sequential(
+            nn.Conv2d(c_channel, c_channel//block_num, 3, 1, 1, groups=c_channel//block_num),
+            nn.SiLU(),nn.Conv2d(c_channel//block_num, x_channel, 1)
+            )
+        self.conv_b_x = nn.Sequential(
+            nn.Conv2d(c_channel, c_channel//block_num, 3, 1, 1, groups=c_channel//block_num),
+            nn.SiLU(),nn.Conv2d(c_channel//block_num, x_channel, 1)
+            )
+    
+        ## norm c with x
+        self.norm_layer_c = nn.GroupNorm(num_channels=c_channel, num_groups=32, eps=1e-6, affine=True)
+        self.conv_y_c = nn.Sequential(
+            nn.Conv2d(x_channel, x_channel//block_num, 3, 1, 1, groups=x_channel//block_num),
+            nn.SiLU(),nn.Conv2d(x_channel//block_num, c_channel, 1)
+            )
+        self.conv_b_c = nn.Sequential(
+            nn.Conv2d(x_channel, x_channel//block_num, 3, 1, 1, groups=x_channel//block_num),
+            nn.SiLU(),nn.Conv2d(x_channel//block_num, c_channel, 1)
+            )
 
-    def forward(self, x, c): # x 是query, c 是support
+        self.x_weight = nn.Parameter(torch.zeros(x_channel))
+        self.c_weight = nn.Parameter(torch.zeros(c_channel))
+
+
+    def forward(self, x, c):
+
         original_x = x
         original_c = c
 
- 
         b,shot_x, ch, h, w = x.shape
         shot_c = c.shape[1]
         shot = max(shot_x, shot_c)
@@ -38,19 +56,69 @@ class SwishGLU_amp(nn.Module):
         x = einops.rearrange(x, 'b k ch h w -> (b k) ch h w')
         c = einops.rearrange(c, 'b k ch h w -> (b k) ch h w')
 
+        norm_x = self.norm_layer_x(x)
+        norm_x = norm_x * self.conv_y_x(c) + self.conv_b_x(c)
+        norm_x  = einops.rearrange(norm_x, '(b k) ch h w -> b k ch h w', b=b)
+        norm_x  = torch.mean(norm_x, dim=1, keepdim=True)
+        norm_x= self.x_weight.view(1,1, -1, 1, 1) * norm_x
 
-        x = self.conv_x(x)
-        c = self.conv_c(c)
-        _x = self.swish(x) * torch.sigmoid(c)
-        _c = self.swish(c) * torch.sigmoid(x)
-        _x = einops.rearrange(_x, '(b k) ch h w -> b k ch h w', b=b)
-        _x  = torch.mean(_x, dim=1, keepdim=True)
-        _c = einops.rearrange(_c, '(b k) ch h w -> b k ch h w', b=b)
+        norm_c = self.norm_layer_c(c)
+        norm_c = norm_c * self.conv_y_c(x) + self.conv_b_c(x)
+        norm_c  = einops.rearrange(norm_c, '(b k) ch h w -> b k ch h w', b=b)
+        norm_c  = torch.mean(norm_c, dim=1, keepdim=True)
 
-        _x= self.x_weight.view(1,1, -1, 1, 1) * _x
-        _c= self.c_weight.view(1,1, -1, 1, 1) * _c
+        # return torch.relu(norm_x), torch.relu(norm_c)
+        return torch.relu(original_x+norm_x), torch.relu(original_c+norm_c)
 
-        return torch.relu(original_x+_x), torch.relu(original_c+_c)
+
+# class SwishGLU_amp(nn.Module):
+#     def __init__(self, in_channel, out_channel):
+#         super(SwishGLU_amp, self).__init__()
+#         block_num = 16
+#         # self.conv_x = nn.Conv2d(in_channel, out_channel, 3, 1, 1)
+#         # self.conv_c = nn.Conv2d(in_channel, out_channel, 3, 1, 1)
+#         self.conv_x = nn.Sequential(
+#             nn.Conv2d(in_channel, in_channel//block_num, 3, 1, 1, groups=in_channel//block_num),
+#             nn.SiLU(),
+#             nn.Conv2d(in_channel//block_num, out_channel, 1)
+#         )
+#         self.conv_c = nn.Sequential(
+#             nn.Conv2d(in_channel, in_channel//block_num, 3, 1, 1, groups=in_channel//block_num),
+#             nn.SiLU(),
+#             nn.Conv2d(in_channel//block_num, out_channel, 1)
+#         )
+#         self.x_weight = nn.Parameter(torch.zeros(out_channel))
+#         self.c_weight = nn.Parameter(torch.zeros(out_channel))
+
+#     def swish(self, x):
+#         return x * torch.sigmoid(x)
+
+#     def forward(self, x, c): # x 是query, c 是support
+#         original_x = x
+#         original_c = c
+
+ 
+#         b,shot_x, ch, h, w = x.shape
+#         shot_c = c.shape[1]
+#         shot = max(shot_x, shot_c)
+#         x= x.repeat(1, shot//shot_x, 1, 1, 1)
+#         c = c.repeat(1, shot//shot_c, 1, 1, 1)
+#         x = einops.rearrange(x, 'b k ch h w -> (b k) ch h w')
+#         c = einops.rearrange(c, 'b k ch h w -> (b k) ch h w')
+
+
+#         x = self.conv_x(x)
+#         c = self.conv_c(c)
+#         _x = self.swish(x) * torch.sigmoid(c)
+#         _c = self.swish(c) * torch.sigmoid(x)
+#         _x = einops.rearrange(_x, '(b k) ch h w -> b k ch h w', b=b)
+#         _x  = torch.mean(_x, dim=1, keepdim=True)
+#         _c = einops.rearrange(_c, '(b k) ch h w -> b k ch h w', b=b)
+
+#         _x= self.x_weight.view(1,1, -1, 1, 1) * _x
+#         _c= self.c_weight.view(1,1, -1, 1, 1) * _c
+
+#         return torch.relu(original_x+_x), torch.relu(original_c+_c)
 
 
 
@@ -122,7 +190,9 @@ class FreqFusion(nn.Module):
         self.l_layer = l_layer
         
 
-        self.swish_glu_amp_list = nn.ModuleList([SwishGLU_amp(channel, channel) for _ in range(l_layer)])
+        # self.swish_glu_amp_list = nn.ModuleList([SwishGLU_amp(channel, channel) for _ in range(l_layer)])
+        self.swish_glu_amp_list = nn.ModuleList([SpatialNorm(channel, channel) for _ in range(l_layer)])
+
         # self.swish_glu_phase_list = nn.ModuleList([SwishGLU_phase(channel, channel) for _ in range(l_layer)])
         
 
@@ -172,13 +242,14 @@ class FreqFusion(nn.Module):
         
 if __name__ == '__main__':
     _len = 4
-    support_list = [torch.randn(2, 5, 768, 64, 64).cuda() for _ in range(_len)]
-    query_list = [torch.randn(2, 1, 768, 64, 64).cuda() for _ in range(_len)]
+    support_list = [torch.randn(2, 5, 768, 64, 64) for _ in range(_len)]
+    query_list = [torch.randn(2, 1, 768, 64, 64) for _ in range(_len)]
 
-    # for item in support_list:
-    #     print(item.shape,item.min(),item.max())
-    # for item in query_list:
-    #     print(item.shape,item.min(),item.max())
+    for item in support_list:
+        print(item.shape,item.min(),item.max())
+    for item in query_list:
+        print(item.shape,item.min(),item.max())
+    print('----------------')
     support_list_fusion, query_list_fusion = FreqFusion(l_layer=4, channel=768)(support_list, query_list)
     for item in support_list_fusion:
         print(item.shape,item.min(),item.max())
