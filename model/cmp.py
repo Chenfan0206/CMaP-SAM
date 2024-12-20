@@ -368,7 +368,8 @@ class CMP_module(nn.Module):
             labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
             coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
             mask_input = torch.nn.functional.interpolate(item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
-            sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
+            # sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
+            sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
             sparse_embeddings.append(sparse_embedding)
             dense_embeddings.append(dense_embedding)
         dense_embeddings = torch.cat(dense_embeddings, dim=0)
