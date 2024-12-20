@@ -249,7 +249,23 @@ class DatasetPASCAL_All(Dataset):
         # what_image_to_disturb = ['support','query']
 
         idx %= len(self.img_metadata)  # for testing, as n_images < 1000
-        query_name, support_names, class_sample = self.sample_episode(idx)
+        # query_name, support_names, class_sample = self.sample_episode(idx)
+
+        if self.split == 'trn':
+            support_query_same = False
+            import random
+            if random.random() <0.9:
+                query_name, support_names, class_sample = self.sample_episode(idx)
+            else: # 训练的时候，有10%的概率，让query和support是同一个样本， 实现自我监督
+                query_name, support_names, class_sample = self.sample_episode(idx)
+                support_names = [query_name for item in support_names]
+                support_query_same = True
+        else: # val的时候，query和support是不同的样本
+            query_name, support_names, class_sample = self.sample_episode(idx)
+
+
+
+
         (
             query_img,
             query_cmask,
