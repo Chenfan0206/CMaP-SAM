@@ -616,13 +616,13 @@ class CST_SAM(nn.Module):
         # _fg = [visual_fg_similarity]
         # _fg.append(vlm_text_similarity[:,0:1])
         # _fg.append(self.affinity_enhance(Aqq, vlm_text_similarity[:,0:1]))
-        _fg = [visual_fg_similarity, vlm_text_similarity[:,0:1], self.affinity_enhance(Aqq, vlm_text_similarity[:,0:1])]
+        _fg = [vlm_text_similarity[:,0:1], self.affinity_enhance(Aqq, vlm_text_similarity[:,0:1]),visual_fg_similarity]
         _fg = torch.cat(_fg, dim=1)
 
         # Background similarity
         # _bg = [visual_bg_similarity]
         # _bg.append(vlm_text_similarity[:,1:])
-        _bg = [visual_bg_similarity, vlm_text_similarity[:,1:]]
+        _bg = [vlm_text_similarity[:,1:],visual_bg_similarity]
         _bg = torch.cat(_bg, dim=1)
 
         return _fg, _bg
@@ -764,17 +764,12 @@ class CST_SAM(nn.Module):
         support_proto_SAM = self.get_support_prototype_SAM_Nway(support_sam_feats_25811[-1], batch["support_masks"]) # 256
 
 
-        # fg_prototype = torch.cat([text_feature[:,0:1],visual_fg_prototype],dim=1) # 4 2 512
-        # bg_prototype = torch.cat([text_feature[:,1:],visual_bg_prototype],dim=1) # 4 21 512
-
         fg_prototype = torch.cat([text_feature[:,0:1],visual_fg_prototype,query_pseudo_fg_prototype_clip],dim=1) # 4 3 512
         bg_prototype = torch.cat([text_feature[:,1:],visual_bg_prototype,],dim=1) # 4 22 512
 
 
-        
 
-        # side = int(query_feat[:,1:].shape[1] ** 0.5)
-        # query_feat = einops.rearrange(query_feat[:,1:], 'b (h w) c -> b c h w', b=bs, h=side)
+
 
         # # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder.mask_downscaling)
 
