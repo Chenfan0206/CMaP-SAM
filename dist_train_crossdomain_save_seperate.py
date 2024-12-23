@@ -359,7 +359,7 @@ if __name__ == '__main__':
                                     logit_masks= model(batch, training=False,benchmark=val_benchmark)
                                     # logit_mask = logit_masks[-1]
                                     # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
-                                    logit_mask = ensemble_logits(logit_masks)
+                                    # logit_mask = ensemble_logits(logit_masks)
 
 
                                     pred_mask = torch.sigmoid(logit_mask) > 0.5
