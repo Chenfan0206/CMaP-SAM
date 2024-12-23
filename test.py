@@ -34,6 +34,8 @@ coco_classes = ['person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'tr
 
 deepglobe_classes = ["urban land", "agriculture land", "rangeland", "forest land", "water", "barren land"]
 
+lung_classes = ["lung"]
+
 
 
 def validate(accelerator,args, model, dataloader, training):
@@ -200,7 +202,7 @@ if __name__ == '__main__':
     
     parser.add_argument('--use_ignore', type=bool, default=True, help='Boundaries are not considered during pascal training')
 
-    parser.add_argument('--vlm_backbone_type', type=str, default='ViT-B/16', choices=['RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
+    parser.add_argument('--vlm_backbone_type', type=str, default='ViT-B/16', choices=["RN50",'RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
     parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
@@ -209,7 +211,7 @@ if __name__ == '__main__':
     parser.add_argument("--max_grad_norm", default=1.0, type=float, help="Max gradient norm.")
 
     parser.add_argument('--debug', action='store_true') # 训练时是否开启debug模式，用来检查整个流程是否正常
-    parser.add_argument('--load', type=str, default="logs/pascal/debug/_20240923_101819/best_model.pt")
+    parser.add_argument('--load', default=None)
     parser.add_argument('--checkpoints_total_limit', type=int, default=3) # 保存的模型数量限制
     parser.add_argument('--extra_log_name', type=str, default='') # 梯度累积步数
 
@@ -254,11 +256,13 @@ if __name__ == '__main__':
     utils.set_model_mode(model, training=False)
     for p in model.parameters():
         p.requires_grad = False
-    if args.load != '':
+    if args.load is not None:
         assert os.path.exists(args.load), f"Model file not found: {args.load}"
         # if os.path.basename(args.load).startswith('model'):
         # model.load_state_dict(torch.load(args.load), strict=False)
-        model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
+
+        # model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
+
         # if os.path.basename(args.load).startswith('ema'):
         #     ema_model = ExponentialMovingAverage(filter(lambda p: p.requires_grad, model.parameters()), decay=0.999)
         #     a = torch.load(args.load)

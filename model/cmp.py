@@ -81,6 +81,20 @@ class MLP(nn.Module):
 
 
 
+class MultiHeadCrossAttention(nn.Module):
+    def __init__(
+        self,
+        embed_dim: int,
+        num_heads: int,
+        dropout: float = 0.1,
+    ):
+        super().__init__()
+        self.attn = nn.MultiheadAttention(embed_dim, num_heads, dropout=dropout)
+
+    def forward(self, query, key, value):
+        return self.attn(query, key, value)[0]
+
+
 
 
 
@@ -271,7 +285,9 @@ class CMP_module(nn.Module):
 
         # 1. init fg_token, bg_token, learnable_token, according to args
         token_dim = {
-            "ViT-B/16":512
+            "ViT-B/16":512,
+            "RN50x64":2048,
+            "RN50":2048,
         }
         sam_dim = 256
 
@@ -279,7 +295,8 @@ class CMP_module(nn.Module):
         self.token_dim = token_dim[args.vlm_backbone_type]
         self.fg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
         self.bg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
-        self.learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
+        self.fg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
+        self.bg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
         self.args = args
         
         # 2. init foregorund self-attention module, background self-attention module, and cross-attention module
@@ -293,13 +310,13 @@ class CMP_module(nn.Module):
         if args.attention_type == 'MHA':
             self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
             self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
-            self.cross_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+            # self.cross_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
         elif args.attention_type == 'GQA':
             from grouped_query_attention_pytorch.attention import MultiheadGQA
             self.fg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
             self.bg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
 
-            self.cross_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
+            # self.cross_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
 
         elif args.attention_type == 'MQA':
             # self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
@@ -363,10 +380,10 @@ class CMP_module(nn.Module):
         sparse_embeddings, dense_embeddings = [], []
         fg_mean = fg_mask.mean(dim=1, keepdim=True)
         for item in fg_mean:
-            points,labels = similarity_map_to_points(item, (1024,1024), t=0.8, down_sample= int(item.shape[-1]/16))
-            coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
-            labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
-            coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
+            # points,labels = similarity_map_to_points(item, (1024,1024), t=0.8, down_sample= int(item.shape[-1]/16))
+            # coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
+            # labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
+            # coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
             mask_input = torch.nn.functional.interpolate(item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
             # sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
             sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
@@ -416,38 +433,41 @@ class CMP_module(nn.Module):
         # 1. concat the  fg_token, fg_proto, learnable_token, then perform the foreground self-attention module
         bs = fg_proto.shape[0]
 
-        query_pseudo_prototype_SAM,support_proto_SAM = proto
+        support_proto_SAM = proto[0]
 
-        query_pseudo_prototype_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(query_pseudo_prototype_SAM[0],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
-        query_pseudo_prototype_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(query_pseudo_prototype_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+        # query_pseudo_prototype_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(query_pseudo_prototype_SAM[0],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+        # query_pseudo_prototype_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(query_pseudo_prototype_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
 
-        support_proto_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM[0],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
-        support_proto_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+        support_proto_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM,'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+        # support_proto_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
 
 
 
         
 
-        _fg = torch.cat([self.fg_token.expand(bs, -1, -1), fg_proto, query_pseudo_prototype_SAM_fg,support_proto_SAM_fg,  self.learnable_token.expand(bs, -1, -1)], dim=1)
+        _fg = torch.cat([self.fg_token.expand(bs, -1, -1), fg_proto, support_proto_SAM_fg,  self.fg_learnable_token.expand(bs, -1, -1)], dim=1)
        
         # _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
         _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0]
         fg_len = _fg.shape[1]
+        _fg = _fg[:, 0]
 
 
     
         # 2. concat the bg_token, bg_proto, learnable_token, then perform the background self-attention module
-        _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto,  query_pseudo_prototype_SAM_bg,support_proto_SAM_bg, self.learnable_token.expand(bs, -1, -1)], dim=1)
+        _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto, self.bg_learnable_token.expand(bs, -1, -1)], dim=1)
         # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
         _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
+        bg_len = _bg.shape[1]
+        _bg = _bg[:, 0]
 
 
-        ## 3. cross attention
-        fg_bg = torch.cat([_fg, _bg], dim=1)
-        out = self.cross_attn(fg_bg, fg_bg, fg_bg, need_weights=False)[0]
+        # ## 3. cross attention
+        # fg_bg = torch.cat([_fg, _bg], dim=1) # b 11 512, b 30 512
+        # out = self.cross_attn(fg_bg, fg_bg, fg_bg, need_weights=False)[0]
 
-        _fg = out[:, 0]
-        _bg = out[:, fg_len]
+        # _fg = out[:, 0]
+        # _bg = out[:, fg_len]
 
 
         

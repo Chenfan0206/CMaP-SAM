@@ -282,7 +282,7 @@ def get_similarity_map(sm, shape):
     sm = sm.reshape(sm.shape[0], side, side, -1).permute(0, 3, 1, 2)
 
     # interpolate
-    sm = torch.nn.functional.interpolate(sm, shape, mode='bilinear')
+    # sm = torch.nn.functional.interpolate(sm, shape, mode='bilinear')
     sm = sm.permute(0, 2, 3, 1)
     
     return sm

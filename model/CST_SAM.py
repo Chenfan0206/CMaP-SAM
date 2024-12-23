@@ -170,14 +170,16 @@ class CST_SAM(nn.Module):
         self.sam_model.mask_decoder = MaskDecoderHQ(sam_type, self.sam_model.mask_decoder.state_dict()) # original mask decoder 的参数不训练，新增加的是可训练的
         
         self.cmp = CMP_module(args)
-        self.bst = BridgeSideTuning(args=args)
+        # self.bst = BridgeSideTuning(args=args)
         # self.refiner = Refiner(low_channels=64, inter_channels=16)
-        if args.bst_backbone_type == "RN18":
-            self.refiner = Refiner_multistage(low_channels=[64], inter_channels=16)
-        if args.bst_backbone_type == "EB0":
-            self.refiner = Refiner_multistage(low_channels=[24, 32], inter_channels=16)
-        if args.bst_backbone_type == "MBV4m":
-            self.refiner = Refiner_multistage(low_channels=[48, 32], inter_channels=16)
+
+        
+        # if args.bst_backbone_type == "RN18":
+        #     self.refiner = Refiner_multistage(low_channels=[64], inter_channels=16)
+        # if args.bst_backbone_type == "EB0":
+        #     self.refiner = Refiner_multistage(low_channels=[24, 32], inter_channels=16)
+        # if args.bst_backbone_type == "MBV4m":
+        #     self.refiner = Refiner_multistage(low_channels=[48, 32], inter_channels=16)
 
 
         
@@ -210,8 +212,8 @@ class CST_SAM(nn.Module):
             self.text_features[benchmark] = text_features
 
         
-        self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
-        self.freq_fusion_256 = FreqFusion(l_layer=4, channel=256)
+        # self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
+        # self.freq_fusion_256 = FreqFusion(l_layer=4, channel=256)
 
         self.set_train_mode()
 
@@ -221,45 +223,61 @@ class CST_SAM(nn.Module):
         self.sam_model.eval()
         self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
         self.cmp.train()
-        self.bst.train()
-        self.bst.domain_branch.eval()
-        self.refiner.train()
-        self.freq_fusion_256.train()
-        self.freq_fusion_768.train()
+        # self.bst.train()
+        # self.bst.domain_branch.eval()
+        # self.refiner.train()
+        # self.freq_fusion_256.train()
+        # self.freq_fusion_768.train()
         
     def set_train_mode_refiner(self):
         self.vlm_backbone.eval()
         self.sam_model.eval()
         self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
         self.cmp.eval()
-        self.bst.eval()
-        self.bst.domain_branch.eval()
-        self.freq_fusion_256.eval()
-        self.freq_fusion_768.eval()
-        self.refiner.train()
+        # self.bst.eval()
+        # self.bst.domain_branch.eval()
+        # self.freq_fusion_256.eval()
+        # self.freq_fusion_768.eval()
+        # self.refiner.train()
     
 
     def set_val_mode(self):
         for module in self.children():
             module.eval()
     
-    def set_refiner_trainable(self):
-        for p in self.parameters():
-            p.requires_grad = False
-        for p in self.refiner.parameters():
-            p.requires_grad = True
+    # def set_refiner_trainable(self):
+    #     for p in self.parameters():
+    #         p.requires_grad = False
+    #     for p in self.refiner.parameters():
+    #         p.requires_grad = True
+    
+    def get_affinit(self, query_feat_norm, support_feats, support_masks):
+        Aqq = torch.einsum('b c h w, b c x y -> b h w x y', query_feat_norm, query_feat_norm)
+        # print("Aqq.shape", Aqq.shape, Aqq.max(), Aqq.min())
+        # exit()
+        masked_support_feats = torch.relu(support_feats * support_masks.unsqueeze(2)) # 8 1 512 32 32
+        masked_support_feats = masked_support_feats/(masked_support_feats.norm(dim=2, keepdim=True)+1e-8)
+        Aqs = torch.einsum('b c h w, b n c x y -> b n h w x y', query_feat_norm, masked_support_feats)
+        return Aqq, Aqs
+
 
     def get_visual_prototype_and_similarity(self, query_feat, support_feats, support_masks):
-        # query_feat: [4 197 512] 
+        _fg = []
+        _bg = []
+        # query_feat: [b c h w] 
         # support_masks B N H W
+        # support_feats b n c h w
         # 
-        # side = int(sm.shape[1] ** 0.5) # square output
-        side = int(query_feat.shape[1] ** 0.5)
-        query_feat = einops.rearrange(query_feat, 'b (h w) c -> b c h w', h=side)
+        # # side = int(sm.shape[1] ** 0.5) # square output
+        # side = int(query_feat.shape[1] ** 0.5)
+        # query_feat = einops.rearrange(query_feat, 'b (h w) c -> b c h w', h=side)
         query_feat = torch.relu(query_feat)
-        query_feat_norm = query_feat / query_feat.norm(dim=1, keepdim=True)
+        query_feat_norm = query_feat / (query_feat.norm(dim=1, keepdim=True)+1e-8)
 
         fg_support_masks = F.interpolate(support_masks,size=support_feats.shape[-2:],mode="bilinear",align_corners=False)
+        Aqq, Aqs = self.get_affinit(query_feat_norm, support_feats, fg_support_masks)
+
+        
         fg_support_proto = Weighted_GAP_Nway(torch.relu(support_feats), fg_support_masks).squeeze(-1).squeeze(-1)
         fg_support_proto_norm = fg_support_proto / fg_support_proto.norm(dim=2, keepdim=True)
         
@@ -268,6 +286,7 @@ class CST_SAM(nn.Module):
         _min = einops.reduce(fg_sm, 'b n h w -> b n () ()', reduction='min')
         fg_sm = (fg_sm - _min) / (_max - _min + 1e-8)
         fg_sm = torch.where(torch.isnan(fg_sm.float()), torch.zeros_like(fg_sm), fg_sm)
+        # fg_sm = fg_sm**2
 
         bg_support_masks = 1 - fg_support_masks
         bg_support_proto = Weighted_GAP_Nway(torch.relu(support_feats), bg_support_masks).squeeze(-1).squeeze(-1)
@@ -286,9 +305,74 @@ class CST_SAM(nn.Module):
         bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
         bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
 
-        return fg_support_proto, bg_support_proto, fg_sm, bg_sm
 
+        # fg_sm = self.affinity_enhance(Aqq, fg_sm)
+        # bg_sm = self.affinity_enhance(Aqq, bg_sm)
 
+        _fg.append(fg_sm)
+        _bg.append(bg_sm)
+        for i in range(1):
+            fg_sm = self.affinity_enhance(Aqq, fg_sm)
+            _fg.append(fg_sm)
+            bg_sm = self.affinity_enhance(Aqq, bg_sm)
+            _bg.append(bg_sm)
+        
+        tmp = self.affinity_enhance_qs(Aqs, fg_support_masks)
+        _fg.append(tmp)
+        _fg.append(self.affinity_enhance(Aqq, tmp))
+
+        tmp = self.affinity_enhance_qs(Aqs, bg_support_masks)
+        _bg.append(tmp)
+        _bg.append(self.affinity_enhance(Aqq, tmp))
+
+        # return fg_support_proto, bg_support_proto, fg_sm, bg_sm, Aqq
+        # return fg_support_proto, bg_support_proto, fg_sm_qs, bg_sm_qs, Aqq
+
+        return fg_support_proto, bg_support_proto, torch.cat(_fg,dim=1), torch.cat(_bg,dim=1),Aqq
+
+        
+
+    def affinity_enhance(self, A, mask):
+        # A : b H W H W
+        # mask : B N H W
+        h = mask.shape[-2]
+        A = einops.rearrange(A, 'b h1 w1 h2 w2 -> b (h1 w1) (h2 w2)')
+        mask = einops.rearrange(mask, 'b n h w -> b n (h w)')
+        tmp = torch.einsum('bxy, bny -> bnx', torch.softmax(A, dim=-1), mask)
+
+        _min = einops.reduce(tmp, 'b n x -> b n ()', reduction='min')
+        _max = einops.reduce(tmp, 'b n x -> b n ()', reduction='max')
+        tmp = (tmp - _min) / (_max - _min + 1e-8)
+        tmp = torch.where(torch.isnan(tmp.float()), torch.zeros_like(tmp), tmp)
+        tmp = einops.rearrange(tmp, 'b n (h w) -> b n h w', h=h)
+        return tmp
+
+    def affinity_enhance_qs(self, A, mask):
+        # A : b N H W H W
+        # mask : B N H W
+
+        # print("A.shape", A.shape)
+        # print("mask.shape", mask.shape)
+        # A.shape torch.Size([8, 1, 32, 32, 32, 32])
+        # mask.shape torch.Size([8, 1, 32, 32])   
+        # exit()
+        # print("mask.shape", mask.shape, mask.max(), mask.min())
+        # print("A.shape", A.shape, A.max(), A.min())
+        # exit()
+
+        h = mask.shape[-2]
+        A = einops.rearrange(A, 'b n h1 w1 h2 w2 -> b n (h1 w1) (h2 w2)')
+        mask = einops.rearrange(mask, 'b n h w -> b n (h w)')
+        tmp = torch.einsum('bnxy, bny -> bnx', torch.softmax(A, dim=-1), mask)
+
+        _min = einops.reduce(tmp, 'b n x -> b n ()', reduction='min')
+        _max = einops.reduce(tmp, 'b n x -> b n ()', reduction='max')
+        tmp = (tmp - _min) / (_max - _min + 1e-8)
+        tmp = torch.where(torch.isnan(tmp.float()), torch.zeros_like(tmp), tmp)
+        tmp = einops.rearrange(tmp, 'b n (h w) -> b n h w', h=h)
+        # print("tmp.shape", tmp.shape, tmp.max(), tmp.min())
+        # exit()
+        return tmp
     
     # def forward_mask_decoder(self, query_feats, q_sparse_em, q_dense_em, ori_size=(512,512)):
     #     low_res_masks, iou_predictions = self.sam_model.mask_decoder(
@@ -387,20 +471,19 @@ class CST_SAM(nn.Module):
             text_features[k] = clip.encode_text_with_prompt_ensemble(model=self.vlm_backbone, texts=texts, device='cuda')  
         return text_features 
 
-    def get_pseudo_query_prototype_clip(self, query_feat, fg_similarity, bg_similarity):
-        side = int(query_feat.shape[1] ** 0.5)
-        query_feat = einops.rearrange(query_feat, 'b (h w) c -> b c h w', h=side)
+    def get_pseudo_query_prototype_clip(self, query_feat, fg_similarity):
         query_feat = torch.relu(query_feat)
 
         fg_similarity = torch.mean(fg_similarity, dim=1, keepdim=True)
         fg_similarity = torch.nn.functional.interpolate(fg_similarity, size=query_feat.shape[-2:], mode='bilinear', align_corners=False)
         fg_proto =Weighted_GAP(query_feat, fg_similarity).squeeze(-1).squeeze(-1)
 
-        bg_similarity = torch.mean(bg_similarity, dim=1, keepdim=True)
-        bg_similarity = torch.nn.functional.interpolate(bg_similarity, size=query_feat.shape[-2:], mode='bilinear', align_corners=False)
-        bg_proto = Weighted_GAP(query_feat, bg_similarity).squeeze(-1).squeeze(-1)
+        # bg_similarity = torch.mean(bg_similarity, dim=1, keepdim=True)
+        # bg_similarity = torch.nn.functional.interpolate(bg_similarity, size=query_feat.shape[-2:], mode='bilinear', align_corners=False)
+        # bg_proto = Weighted_GAP(query_feat, bg_similarity).squeeze(-1).squeeze(-1)
 
-        return fg_proto.unsqueeze(1), bg_proto.unsqueeze(1)
+        # return fg_proto.unsqueeze(1), bg_proto.unsqueeze(1)
+        return fg_proto.unsqueeze(1)
 
     def get_pseudo_query_prototype_SAM(self, query_feat, fg_similarity, bg_similarity):
         fg_similarity = torch.mean(fg_similarity, dim=1, keepdim=True)
@@ -425,7 +508,7 @@ class CST_SAM(nn.Module):
 
     
     def freq_fusion(self, support_feats, query_feats,bs,support_masks=None):
-        support_feats = [einops.rearrange(item, '(b k) c h w -> b k c h w', b=bs) for item in support_feats]
+        # support_feats = [einops.rearrange(item, '(b k) c h w -> b k c h w', b=bs) for item in support_feats]
         query_feats = [item.unsqueeze(1) for item in query_feats]
         
         if support_masks is not None:
@@ -436,7 +519,7 @@ class CST_SAM(nn.Module):
         else:
             support_feats, query_feats = self.freq_fusion_256(support_feats, query_feats)
         
-        support_feats = [einops.rearrange(item, 'b k c h w -> (b k) c h w', b=bs) for item in support_feats]
+        # support_feats = [einops.rearrange(item, 'b k c h w -> (b k) c h w', b=bs) for item in support_feats]
         query_feats = [item.squeeze(1) for item in query_feats]
 
         # for item in support_feats:
@@ -447,263 +530,264 @@ class CST_SAM(nn.Module):
 
         return support_feats, query_feats    
 
+    def transform_features(self,x, bs):
+        """Transform features from token to spatial representation
+        Args:
+            x: Input features of shape [b, n_tokens, channels]
+            bs: Batch size
+        Returns:
+            Transformed features of shape [b, n, c, h, w]
+        """
+        side = int(x.shape[1] ** 0.5)
+        x = einops.rearrange(x[:,1:], 'b (h w) c -> b c h w', b=bs, h=side) 
+        # x = torch.nn.functional.interpolate(x, size=img_size, mode='bilinear', align_corners=False)
+        x = einops.rearrange(x, '(b n) c h w -> b n c h w', b=bs)
+        return x
     
+    def get_text_feature(self, benchmark, fg_name,bs,device):
+        text_feature = []
+        for i in range(bs):
+            text_feature.append(self.text_features[benchmark][fg_name[i]])
+        text_feature = torch.stack(text_feature,dim=0).to(device) # b*21*512
+        return text_feature
+    
+    def get_vlm_text_similarity(self, query_feat_vlm_norm, text_feature, img_size):
+        vlm_text_similarity = clip.clip_feature_surgery_batch(query_feat_vlm_norm, text_feature)
+        vlm_text_similarity = clip.get_similarity_map(vlm_text_similarity[:, 1:, :], img_size)
+        return einops.rearrange(vlm_text_similarity, 'b h w c -> b c h w')
+
+    def vis_vlm_text_sim(self, query_img, similarity_map, batch, img_size):
+
+        # show similarity map and image in a figure
+        bs = query_img.shape[0]
+
+        original_unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> (b h) w c')  # rgb
+        original_unnorm_img = cv2.cvtColor((original_unnorm_img.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
+
+        unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> b c h w nt', nt=similarity_map.shape[-1])  # rgb
+        unnorm_img_vis = einops.rearrange(unnorm_img, 'b c h w nt -> (b h) (nt w) c')
+        unnorm_img_vis = cv2.cvtColor((unnorm_img_vis.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
+        # print(unnorm_img_vis.shape)
+
+        similarity_map_vis = torch.nn.functional.interpolate(einops.rearrange(similarity_map, 'b h w nt -> b nt h w '), size=img_size, mode='bilinear', align_corners=False)
+        similarity_map_vis = einops.rearrange((similarity_map_vis.detach().cpu().numpy()*255).astype('uint8'), 'b nt h w -> (b h) (nt w)')
+        similarity_map_vis = cv2.applyColorMap(similarity_map_vis, cv2.COLORMAP_JET) # bgr
+        # print(similarity_map_vis.shape)
+        # exit()
+        
+        vis = 0.4*unnorm_img_vis + 0.6*similarity_map_vis
+        vis = np.concatenate([original_unnorm_img, vis], axis=1)
+
+        # 总共有22个w, 第一个是原图，需要增加一个可视化，把标号写上去，标号是["image", "fg", "bg_1"...."bg-20"  ]
+        text = ["image"]
+        text.extend(["fg"])
+        text.extend([f"bg_{i}" for i in range(1,21)])
+        text_vis = np.zeros((img_size[0], img_size[1]*22, 3), dtype=np.uint8)
+        for i in range(22):
+            text_size = cv2.getTextSize(text[i], cv2.FONT_HERSHEY_SIMPLEX, 1.0, 1)[0]
+            text_x = (img_size[1] - text_size[0]) // 2 + i * img_size[1]
+            text_y = (img_size[0] + text_size[1]) // 2
+            cv2.putText(text_vis, text[i], (text_x,text_y), cv2.FONT_HERSHEY_SIMPLEX, 3, (255,255,255), 1, cv2.LINE_AA)
+
+        vis = np.concatenate([text_vis, vis], axis=0)
+
+        save_dir = 'logs/lung/check_text_fg_bg_lung'
+        os.makedirs(save_dir, exist_ok=True)
+        save_path = os.path.join(save_dir, "{}_CLIP_Surgery.jpg".format("20241221_"))
+        cv2.imwrite(save_path, vis, [int(cv2.IMWRITE_JPEG_QUALITY), 10])
+        print(save_path)
+        # exit()
+
+
+    def get_fg_bg_similarity(self, visual_fg_similarity, visual_bg_similarity, vlm_text_similarity, Aqq):
+        """Get foreground and background similarity by combining visual and text similarities
+        
+        Args:
+            visual_fg_similarity: Visual foreground similarity map 
+            visual_bg_similarity: Visual background similarity map
+            vlm_text_similarity: Text-based similarity map from VLM
+            Aqq: Self-attention map for affinity enhancement
+
+        Returns:
+            fg_sim: Combined foreground similarity
+            bg_sim: Combined background similarity
+        """
+        # Foreground similarity
+        # _fg = [visual_fg_similarity]
+        # _fg.append(vlm_text_similarity[:,0:1])
+        # _fg.append(self.affinity_enhance(Aqq, vlm_text_similarity[:,0:1]))
+        _fg = [visual_fg_similarity, vlm_text_similarity[:,0:1], self.affinity_enhance(Aqq, vlm_text_similarity[:,0:1])]
+        _fg = torch.cat(_fg, dim=1)
+
+        # Background similarity
+        # _bg = [visual_bg_similarity]
+        # _bg.append(vlm_text_similarity[:,1:])
+        _bg = [visual_bg_similarity, vlm_text_similarity[:,1:]]
+        _bg = torch.cat(_bg, dim=1)
+
+        return _fg, _bg
+    
+    def visualize_similarity_maps(self, query_img, _fg, _bg, saved_dir='logs/lung/20241222-vis', prefix='pascal'):
+        """Visualize similarity maps alongside the original image
+        
+        Args:
+            query_img: Original query image tensor (B,C,H,W)
+            _fg: Foreground similarity maps (B,N,H,W) 
+            _bg: Background similarity maps (B,N,H,W)
+            saved_dir: Directory to save visualization
+            prefix: Prefix for saved filename
+        """
+        os.makedirs(saved_dir, exist_ok=True)
+
+        # Process query image
+        unnorm_img = unnorm(query_img) # rgb bchw 
+        unnorm_img_vis = einops.rearrange(unnorm_img, 'b c h w -> (b h) w c')
+        unnorm_img_vis = cv2.cvtColor((unnorm_img_vis.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
+
+        # Process foreground similarity maps
+        num_fg_prior = _fg.shape[1]
+        fg_similarity_map_vis = (einops.rearrange(_fg, 'b n h w -> (b h) (n w)').detach().cpu().numpy()*255).astype('uint8')
+        fg_similarity_map_vis = cv2.applyColorMap(fg_similarity_map_vis, cv2.COLORMAP_JET)
+        fg_similarity_map_vis = cv2.resize(fg_similarity_map_vis, (unnorm_img_vis.shape[1]*num_fg_prior, unnorm_img_vis.shape[0]))
+        # Process background similarity maps
+        num_bg_prior = _bg.shape[1] 
+        bg_similarity_map_vis = (einops.rearrange(_bg, 'b n h w -> (b h) (n w)').detach().cpu().numpy()*255).astype('uint8')
+        bg_similarity_map_vis = cv2.applyColorMap(bg_similarity_map_vis, cv2.COLORMAP_JET)
+        bg_similarity_map_vis = cv2.resize(bg_similarity_map_vis, (unnorm_img_vis.shape[1]*num_bg_prior, unnorm_img_vis.shape[0]))
+
+        # # Combine visualizations
+        # _all = [unnorm_img_vis, fg_similarity_map_vis, bg_similarity_map_vis]
+        # for item in _all:
+        #     print(item.shape)
+        # exit()
+
+        vis = np.concatenate([unnorm_img_vis, fg_similarity_map_vis, bg_similarity_map_vis], axis=1)
+        save_path = os.path.join(saved_dir, f"{prefix}_visual_similarity_A.jpg")
+
+        cv2.imwrite(save_path, vis)
+        print(f"Similarity maps visualization saved to: {save_path}")
+
+    def get_sam_feats(self, batch):
+        bs = batch["query_img"].shape[0]
+        renorm_query_img = renorm(batch["query_img"])
+        renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(1024,1024), mode='bilinear', align_corners=False)
+        query_sam_feats_25811, query_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_query_img)
+
+        renorm_support_img = renorm(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w'))
+        renorm_support_img = torch.nn.functional.interpolate(renorm_support_img, size=(1024,1024), mode='bilinear', align_corners=False)
+        support_sam_feats_25811, support_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_support_img)
+        support_sam_feats_25811 = [einops.rearrange(item, '(b n) c h w -> b n c h w', b=bs) for item in support_sam_feats_25811]
+        support_sam_feats_1234 = [einops.rearrange(item, '(b n) c h w -> b n c h w', b=bs) for item in support_sam_feats_1234]
+
+        # torch.Size([2, 256, 64, 64])
+        # torch.Size([2, 256, 64, 64])
+        # torch.Size([2, 256, 64, 64])
+        # torch.Size([2, 256, 64, 64])
+
+        # torch.Size([2, 768, 64, 64])
+        # torch.Size([2, 768, 64, 64])
+        # torch.Size([2, 768, 64, 64])
+        # torch.Size([2, 768, 64, 64])
+        # sam 的多一个维度， 是k-shot
+        return query_sam_feats_25811, query_sam_feats_1234, support_sam_feats_25811, support_sam_feats_1234
+
     def forward(self, batch, training,benchmark="pascal_all"):
-        # from torchvision.transforms import Compose, Resize, ToTensor, Normalize,InterpolationMode
-        # from PIL import Image
+        bs = batch["query_img"].shape[0]
+        img_size = batch["query_img"].shape[-2:]
         
         with torch.no_grad():
             ## 文本原型
-            query_img = batch["query_img"]
-            img_size = query_img.shape[-2:]
-            
-            # query_img = torch.nn.functional.interpolate(batch["query_img"], size=img_size, mode='bilinear', align_corners=False)
-
-            # query_feats_all_stages = self.vlm_backbone.encode_image_all_stage(query_img)
-
-            # query_feat = self.vlm_backbone.encode_image(query_img) # [4 197 512]
-            # query_feat = self.vlm_backbone.encode_image_all_stage(query_img) # [4 197 512]
-            query_feat, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(query_img) # [4 197 512], list: [4 197 768]
-              
-            
-            query_feat_norm = query_feat / query_feat.norm(dim=1, keepdim=True)
-            bs = query_feat.shape[0]
-
-            text_feature = []
-            for i in range(bs):
-                # text_feature.append(self.text_features[batch["fg_name"][i]])
-                text_feature.append(self.text_features[benchmark][batch["fg_name"][i]])
-            text_feature = torch.stack(text_feature,dim=0).to(query_feat.device) # b*21*512
-
-                
-
-            # # # Prompt ensemble for text features with normalization
-            # bs = query_feat.shape[0]
-            # possible_bg_names = [[] for i in range(bs)]
-            # for item in batch["possible_bg_names"]:
-            #     for i in range(bs):
-            #         possible_bg_names[i].append(item[i])
-            # all_texts = [[] for i in range(bs)]
-            # for i in range(bs):
-            #     all_texts[i].append(batch["fg_name"][i])
-            #     all_texts[i].extend(possible_bg_names[i])
-            
-            # text_feature = [] # 21*512
-            # for i in range(bs):
-            #     text_feature.append(clip.encode_text_with_prompt_ensemble(model=self.vlm_backbone, texts=all_texts[i], device=query_feat.device))
-            # text_feature = torch.stack(text_feature,dim=0) # 4*21*512
-
-            # Apply feature surgery
-            similarity = clip.clip_feature_surgery_batch(query_feat_norm, text_feature)
-            similarity_map = clip.get_similarity_map(similarity[:, 1:, :], img_size) # b h w nt
-            
-
-            # ## 原图
-            # original_unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> (b h) w c')  # rgb
-            # original_unnorm_img = cv2.cvtColor((original_unnorm_img.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
-
-
-            # ## show similarity map and image in a figure
-            # unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> b c h w nt', nt=similarity_map.shape[-1])  # rgb
-            # unnorm_img_vis = einops.rearrange(unnorm_img, 'b c h w nt -> (b h) (nt w) c')
-            # unnorm_img_vis = cv2.cvtColor((unnorm_img_vis.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
-            
-            # similarity_map_vis = (einops.rearrange(similarity_map, 'b h w nt -> (b h) (nt w)').detach().cpu().numpy()*255).astype('uint8')
-            # similarity_map_vis = cv2.applyColorMap(similarity_map_vis, cv2.COLORMAP_JET) # bgr
-            
-            # vis = 0.4*unnorm_img_vis + 0.6*similarity_map_vis
-            # vis = np.concatenate([original_unnorm_img, vis], axis=1)
-
-
-            # ## 总共有22个w, 第一个是原图，需要增加一个可视化，把标号写上去，标号是["image", "fg", "bg_1"...."bg-20"  ]
-            # text = ["image"]
-            # text.extend(["fg"])
-            # text.extend([f"bg_{i}" for i in range(1,21)])
-            # text_vis = np.zeros((img_size[0], img_size[1]*22, 3), dtype=np.uint8)
-            # for i in range(22):
-            #     text_size = cv2.getTextSize(text[i], cv2.FONT_HERSHEY_SIMPLEX, 1.0, 1)[0]
-            #     text_x = (img_size[1] - text_size[0]) // 2 + i * img_size[1]
-            #     text_y = (img_size[0] + text_size[1]) // 2
-            #     cv2.putText(text_vis, text[i], (text_x,text_y), cv2.FONT_HERSHEY_SIMPLEX, 3, (255,255,255), 1, cv2.LINE_AA)
-
-            # vis = np.concatenate([text_vis, vis], axis=0)
-
-            
-            # save_dir = 'logs/pascal/check_text_fg_bg/{}'.format(batch["fg_name"][0])
-            # os.makedirs(save_dir,exist_ok=True)
-            # # save_path = os.path.join(save_dir, f"CLIP_Surgery.jpg")
-
-            # print(batch["query_name"])
-            # print(batch["fg_name"])
-            # # print(batch["possible_bg_names"])
-            # save_path = os.path.join(save_dir, "{}_CLIP_Surgery.jpg".format(batch["query_name"][0]))
-            # cv2.imwrite(save_path, vis, [int(cv2.IMWRITE_JPEG_QUALITY), 10])
-            # print(save_path)
+            query_feat_vlm, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(batch["query_img"]) # [4 197 512], list: [4 197 768]
+            text_feature = self.get_text_feature(benchmark, batch["fg_name"],bs,query_feat_vlm.device)
+            vlm_text_similarity = self.get_vlm_text_similarity(query_feat_vlm / (query_feat_vlm.norm(dim=1, keepdim=True)+1e-8), text_feature, img_size)
+            # self.vis_vlm_text_sim(batch["query_img"], vlm_text_similarity, batch, img_size)
             # exit()
-            
-            
+            # print(similarity_map.shape)
+            # torch.Size([4, 32, 32, 21])
+            query_feat_vlm = self.transform_features(query_feat_vlm, bs=bs).squeeze(1)  # 将序列的转化为spatial
+            query_feat_stages_vlm = [self.transform_features(item, bs=bs).squeeze(1) for item in query_feat_stages_vlm]
+            # for item in query_feat_stages_vlm:
+            #     print("query_feat_stages_vlm.shape", item.shape)
+            # exit()
+            # query_feat.shape torch.Size([4, 512,32,32])
+            # query_feat_stages_vlm.shape torch.Size([4, 768,32,32])
+            # query_feat_stages_vlm.shape torch.Size([4, 768,32,32])
+            # query_feat_stages_vlm.shape torch.Size([4, 768,32,32])
+            # query_feat_stages_vlm.shape torch.Size([4, 768,32,32])
 
-            ## support image
-            support_imgs = torch.nn.functional.interpolate(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w'), size=img_size, mode='bilinear', align_corners=False)
-            support_feats = self.vlm_backbone.encode_image(support_imgs) # [4 197 512]
-            side = int(support_feats.shape[1] ** 0.5)
-            support_feats = einops.rearrange(support_feats[:,1:], 'b (h w) c -> b c h w', b=bs, h=side)
-            support_feats = torch.nn.functional.interpolate(support_feats, size=img_size, mode='bilinear', align_corners=False)
-            support_feats =einops.rearrange(support_feats, '(b n) c h w -> b n c h w', b=bs)
+
+            support_feats_vlm, support_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')) # [4 197 512]
+            support_feats_vlm = self.transform_features(support_feats_vlm, bs=bs)
+            support_feat_stages_vlm = [self.transform_features(item, bs=bs) for item in support_feat_stages_vlm]
+            # print("support_feats_text.shape", support_feats_text.shape)
+            # for item in support_feat_stages_vlm_text:
+            #     print("support_feat_stages_vlm_text.shape", item.shape)
+            # exit()
+            # support_feats_text.shape torch.Size([4, 1, 512, 32, 32])
+            # support_feat_stages_vlm_text.shape torch.Size([4, 1, 768, 32, 32])
+            # support_feat_stages_vlm_text.shape torch.Size([4, 1, 768, 32, 32])
+            # support_feat_stages_vlm_text.shape torch.Size([4, 1, 768, 32, 32])
+            # support_feat_stages_vlm_text.shape torch.Size([4, 1, 768, 32, 32])
+
 
             ## visual prototype and visual similarity
-            visual_fg_prototype, visual_bg_prototype, visual_fg_similarity,visual_bg_similarity = self.get_visual_prototype_and_similarity(query_feat[:,1:], support_feats, batch["support_masks"])
-            # print(visual_fg_prototype.shape, visual_bg_prototype.shape, visual_fg_similarity.shape, visual_bg_similarity.shape)
-            # # torch.Size([4, 1, 512]) torch.Size([4, 1, 512]) torch.Size([4, 1, 14, 14]) torch.Size([4, 1, 14, 14])
-            # ## vis support image, query image, fg_visual similarity， bg_visual similarity
+            visual_fg_prototype, visual_bg_prototype, visual_fg_similarity,visual_bg_similarity, Aqq = self.get_visual_prototype_and_similarity(query_feat_vlm, support_feats_vlm, batch["support_masks"])
+            # print(visual_fg_prototype.shape, visual_bg_prototype.shape, visual_fg_similarity.shape, visual_bg_similarity.shape, Aqq.shape)
+            # torch.Size([8, 1, 512]) torch.Size([8, 1, 512]) torch.Size([8, 1, 32, 32]) torch.Size([8, 1, 32, 32]) torch.Size([8, 32, 32, 32, 32])
+            # exit()
+            # perform Aqq on  vlm_text_similarity, and concat with visual similarity
+            _fg, _bg = self.get_fg_bg_similarity(visual_fg_similarity, visual_bg_similarity, vlm_text_similarity, Aqq)
+            # print(_bg.shape) # 4 24 32 32
+            # print(_fg.shape) # 4 6 32 32
+            # self.visualize_similarity_maps(batch["query_img"], _fg, _bg, saved_dir='logs/lung/20241222-vis', prefix='pascal')
+            # exit()
 
- 
-            # saved_dir = '20240912-vis'
-            # os.makedirs(saved_dir,exist_ok=True)
+            query_pseudo_fg_prototype_clip = self.get_pseudo_query_prototype_clip(query_feat_vlm, vlm_text_similarity[:,0:1])
+            # torch.Size([4, 1, 512])
 
-            # ## show similarity map and image in a figure
-            # unnorm_img = unnorm(query_img) # rgb bchw
-            # unnorm_img_vis = einops.rearrange(unnorm_img, 'b c h w -> (b h) w c')
-            # unnorm_img_vis = cv2.cvtColor((unnorm_img_vis.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
-            
-            # fg_similarity_map_vis = (einops.rearrange(visual_fg_similarity, 'b n h w -> (b h) (n w)').detach().cpu().numpy()*255).astype('uint8')
-            # fg_similarity_map_vis = cv2.applyColorMap(fg_similarity_map_vis, cv2.COLORMAP_JET) # bgr bh nw c
-            # fg_similarity_map_vis = cv2.resize(fg_similarity_map_vis, (unnorm_img_vis.shape[1],unnorm_img_vis.shape[0]))
+            ## sam feature
+            query_sam_feats_25811, query_sam_feats_1234, support_sam_feats_25811, support_sam_feats_1234 = self.get_sam_feats(batch)
 
-            # bg_similarity_map_vis = (einops.rearrange(visual_bg_similarity, 'b n h w -> (b h) (n w)').detach().cpu().numpy()*255).astype('uint8')
-            # bg_similarity_map_vis = cv2.applyColorMap(bg_similarity_map_vis, cv2.COLORMAP_JET) # bgr bh nw c
-            # bg_similarity_map_vis = cv2.resize(bg_similarity_map_vis, (unnorm_img_vis.shape[1],unnorm_img_vis.shape[0]))
-
-            # _vis = np.concatenate([unnorm_img_vis, fg_similarity_map_vis, bg_similarity_map_vis], axis=1)
-            # save_path = os.path.join(saved_dir, f"visual_similarity.jpg")
-            # cv2.imwrite(save_path, _vis)
-            # print(save_path)
-            # print("visual similarity vis done")
-
-            ##
-        
-        
-        ## fg_prototype, bg_prototype, fg_similarity, bg_similarity
-        
-
-                
-        fg_similarity = torch.cat([einops.rearrange(similarity_map[:,:,:,0:1], 'b h w c -> b c h w'),F.interpolate(visual_fg_similarity, size=img_size, mode='bilinear', align_corners=False)],dim=1) # 4 2 224 224
-        bg_similarity = torch.cat([einops.rearrange(similarity_map[:,:,:,1:], 'b h w c -> b c h w'),F.interpolate(visual_bg_similarity, size=img_size, mode='bilinear', align_corners=False)],dim=1) # 4 21 224 224
+            # sam_visual_fg_prototype, sam_visual_bg_prototype, sam_fg_similarity, sam_bg_similarity, sam_Aqq = self.get_visual_prototype_and_similarity(query_sam_feats_25811[-1], support_sam_feats_25811[-1], batch["support_masks"])
+            # self.visualize_similarity_maps(batch["query_img"], sam_fg_similarity, sam_bg_similarity, saved_dir='logs/lung/20241222-vis', prefix='sam')
+            # exit()
 
 
-        ## 增加query， 用CLIP 的  fg_similarity, 的来的前景和背景原型
-        query_pseudo_prototype_clip = self.get_pseudo_query_prototype_clip(query_feat[:,1:], fg_similarity, bg_similarity)
 
-        with torch.no_grad():
-            renorm_query_img = renorm(query_img) # 4 3 224 224
-            renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(1024,1024), mode='bilinear', align_corners=False)
-            # query_sam_feat = self.sam_model.image_encoder(renorm_query_img) # 4 256 64 64
-            # query_sam_feats = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
-            query_sam_feats_25811, query_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_query_img) ## 2 5 8 11
-            # print("query_sam_feats_25811","query_sam_feats_1234")
-            # for item in query_sam_feats_25811:
-            #     print(item.shape)
-            # for item in query_sam_feats_1234:
-            #     print(item.shape)
-            # # exit()
-        ## 增加query， 用SAM 的来的前景和背景原型
+        # support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"])
+        # support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"])
+
+
         # query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
 
 
-        ## 增加support, 用SAM 的来的前景和背景原型
-        with torch.no_grad():
-            # support_imgs  = batch["support_imgs"]
-            renorm_support_img = renorm(support_imgs) # 4 3 224 224
-            renorm_support_img = torch.nn.functional.interpolate(renorm_support_img, size=(1024,1024), mode='bilinear', align_corners=False)
-            support_sam_feats_25811, support_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_support_img)
-            # print("support_sam_feats_25811","support_sam_feats_1234")
-            # for item in support_sam_feats_25811:
-            #     print(item.shape)
-            # for item in support_sam_feats_1234:
-            #     print(item.shape)
-            # exit() 
-        # support_sam_feat = self.sam_model.image_encoder(renorm_support_img) # 4 256 64 64
-
-        ## perform frequency interaction
-
-        # print("support_sam_feats_25811")
-        # for item in support_sam_feats_25811:
-        #     print(item.shape)
-        # print("query_sam_feats_25811")
-        # for item in query_sam_feats_25811:
-        #     print(item.shape)
-        # print("support_sam_feats_1234")
-        # for item in support_sam_feats_1234:
-        #     print(item.shape)
-        # print("query_sam_feats_1234")
-        # for item in query_sam_feats_1234:
-        #     print(item.shape)
-        # exit()
-
-
-        # support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs)
-        # support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs)
-
-        
-        support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"])
-        support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"])
-
-        # # print("support_sam_feats_25811")
-        # for item in support_sam_feats_25811:
-        #     print(item.shape)
-        # print("query_sam_feats_25811")
-        # for item in query_sam_feats_25811:
-        #     print(item.shape)
-        # print("support_sam_feats_1234")
-        # for item in support_sam_feats_1234:
-        #     print(item.shape)
-        # print("query_sam_feats_1234")
-        # for item in query_sam_feats_1234:
-        #     print(item.shape)
-        # exit()
-
-
-        query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
-
-
-
-        support_sam_feat = support_sam_feats_25811[-1]
-        support_sam_feats = einops.rearrange(support_sam_feat, '(b n) c h w -> b n c h w', b=bs) # 4 256 64 64
-        # print(support_sam_feats.shape)
-        # for item in support_sam_feats:
-        #     print(item.shape)
-        # exit()
-        support_proto_SAM = self.get_support_prototype_SAM_Nway(support_sam_feats, batch["support_masks"])
+        support_proto_SAM = self.get_support_prototype_SAM_Nway(support_sam_feats_25811[-1], batch["support_masks"]) # 256
 
 
         # fg_prototype = torch.cat([text_feature[:,0:1],visual_fg_prototype],dim=1) # 4 2 512
         # bg_prototype = torch.cat([text_feature[:,1:],visual_bg_prototype],dim=1) # 4 21 512
 
-        fg_prototype = torch.cat([text_feature[:,0:1],visual_fg_prototype,query_pseudo_prototype_clip[0]],dim=1) # 4 3 512
-        bg_prototype = torch.cat([text_feature[:,1:],visual_bg_prototype,query_pseudo_prototype_clip[1]],dim=1) # 4 22 512
+        fg_prototype = torch.cat([text_feature[:,0:1],visual_fg_prototype,query_pseudo_fg_prototype_clip],dim=1) # 4 3 512
+        bg_prototype = torch.cat([text_feature[:,1:],visual_bg_prototype,],dim=1) # 4 22 512
 
 
         
 
-        side = int(query_feat[:,1:].shape[1] ** 0.5)
-        query_feat = einops.rearrange(query_feat[:,1:], 'b (h w) c -> b c h w', b=bs, h=side)
+        # side = int(query_feat[:,1:].shape[1] ** 0.5)
+        # query_feat = einops.rearrange(query_feat[:,1:], 'b (h w) c -> b c h w', b=bs, h=side)
 
-        # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder.mask_downscaling)
+        # # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder.mask_downscaling)
 
 
-        # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder)
+        # # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder)
 
-        sparse_embeddings, dense_embeddings, da_prompt = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder,(query_pseudo_prototype_SAM,support_proto_SAM))
+        sparse_embeddings, dense_embeddings, da_prompt = self.cmp(fg_prototype, _fg, bg_prototype, _bg, query_feat_vlm, self.sam_model.prompt_encoder,support_proto_SAM)
 
 
         # print(sparse_embeddings.shape, dense_embeddings.shape) # torch.Size([4, 256]) torch.Size([4, 256, 64, 64])
         
         
-
-
-            
-
-            # query_sam_feats 是一个list，里面有4个tensor，每个tensor的shape是[B, 256, 64, 64]
+        # query_sam_feats 是一个list，里面有4个tensor，每个tensor的shape是[B, 256, 64, 64]
 
 
         # renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(256,256), mode='bilinear', align_corners=False)
@@ -711,27 +795,35 @@ class CST_SAM(nn.Module):
         
         # feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat,sparse_embeddings) # torch.Size([4, 256, 64, 64])
         # feat, low_feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, sparse_embeddings) # torch.Size([4, 256, 64, 64])
-        feat, low_feat = self.bst(renorm_query_img, query_sam_feats_25811, query_feat_stages_vlm, da_prompt) # torch.Size([4, 256, 64, 64])
+        # a = renorm(batch["query_img"])
+        # feat, low_feat = self.bst(a, query_sam_feats_25811, query_feat_stages_vlm, da_prompt) # torch.Size([4, 256, 64, 64])
 
 
-        query_sam_feats_1234 = [einops.rearrange(query_sam_feat, 'n c h w -> n h w c') for query_sam_feat in query_sam_feats_1234]
         
         # logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings.unsqueeze(1),q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = sparse_embeddings)# 4 个 [1 1 256 256]
 
-        logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings,q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = da_prompt)# 4 个 [1 1 256 256]
+        # logits = self.forward_mask_decoder(query_feats=feat, q_sparse_em=sparse_embeddings,q_dense_em= dense_embeddings,interm_embeddings= query_sam_feats_1234, ori_size=(512, 512), hq_token_weight  = da_prompt)# 4 个 [1 1 256 256]
 
-        logits = torch.cat(logits, dim=0)
 
-        logits_refine = self.refiner(logits,low_feat) # 4 1 256 256
-        logits_refine = [F.interpolate(logit, size=img_size, mode="bilinear", align_corners=False) for logit in logits_refine]
+        logits = self.forward_mask_decoder(query_feats=query_sam_feats_25811[-1] , q_sparse_em=sparse_embeddings,q_dense_em= dense_embeddings,interm_embeddings= [einops.rearrange(query_sam_feat, 'n c h w -> n h w c') for query_sam_feat in query_sam_feats_1234], ori_size=(512, 512), hq_token_weight  = da_prompt)# 2 个 [1 1 256 256]
 
-        logits =F.interpolate(logits, img_size, mode="bilinear", align_corners=False)
+        logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
 
-        tmp = []
-        tmp.append(logits)
-        tmp.extend(logits_refine)
+        return logits
 
-        return tmp
+        # print(logits.shape)
+        # exit()
+
+        # logits_refine = self.refiner(logits,low_feat) # 4 1 256 256
+        # logits_refine = [F.interpolate(logit, size=img_size, mode="bilinear", align_corners=False) for logit in logits_refine]
+
+        # logits =F.interpolate(logits, img_size, mode="bilinear", align_corners=False)
+
+        # tmp = []
+        # tmp.append(logits)
+        # tmp.extend(logits_refine)
+
+        # return tmp
 
 
 

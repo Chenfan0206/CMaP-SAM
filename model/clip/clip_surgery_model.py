@@ -211,6 +211,31 @@ class ModifiedResNet(nn.Module):
 
         # shape BNC
         return x
+    
+    @torch.no_grad()
+    def forward_all_stage(self, x: torch.Tensor): # TODO
+        tmp = []
+        def stem(x):
+            x = self.relu1(self.bn1(self.conv1(x)))
+            x = self.relu2(self.bn2(self.conv2(x)))
+            x = self.relu3(self.bn3(self.conv3(x)))
+            x = self.avgpool(x)
+            return x
+
+        x = x.type(self.conv1.weight.dtype)
+        x = stem(x)
+        x = self.layer1(x)
+        tmp.append(x)
+        x = self.layer2(x)
+        tmp.append(x)
+        x = self.layer3(x)
+        tmp.append(x)
+        x = self.layer4(x)
+        tmp.append(x)
+        x = self.attnpool(x)
+
+        # shape BNC
+        return x, tmp
 
 
 class LayerNorm(nn.LayerNorm):
