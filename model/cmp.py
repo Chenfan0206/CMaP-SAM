@@ -17,12 +17,13 @@ def similarity_map_to_points(sm, shape, t=0.8, down_sample=2):
     h, w = sm.shape
     sm = sm.reshape(-1)
 
-    sm = (sm - sm.min()) / (sm.max() - sm.min())
+    sm = (sm - sm.min()) / (sm.max() - sm.min()+1e-8)
     rank = sm.sort(0)[1]
     scale_h = float(shape[0]) / h
     scale_w = float(shape[1]) / w
 
-    num = min((sm >= t).sum(), sm.shape[0] // 2)
+    # num = min((sm >= t).sum(), sm.shape[0] // 2)
+    num = min((sm >= t).sum(), 16)
     labels = np.ones(num * 2).astype('uint8')
     labels[num:] = 0
     points = []
@@ -39,6 +40,7 @@ def similarity_map_to_points(sm, shape, t=0.8, down_sample=2):
         y = min((idx // w + 0.5) * scale_h, shape[0] - 1)
         points.append([int(x.item()), int(y.item())])
 
+    # print(len(points), len(labels))
     return points, labels
 
 
@@ -87,6 +89,7 @@ class HybridFusion(nn.Module):
         
         self.temporal_conv = nn.Sequential(
             nn.Conv3d(channels, channels, kernel_size=(3,1,1), padding=(1,0,0),groups=channels),
+            # nn.LayerNorm(channels),
             nn.SiLU(),
             nn.Conv3d(channels, channels, kernel_size=(1,1,1), padding=(0,0,0))
             )
@@ -360,8 +363,8 @@ class CMP_module(nn.Module):
             # self.cross_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
         elif args.attention_type == 'GQA':
             from grouped_query_attention_pytorch.attention import MultiheadGQA
-            self.fg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
-            self.bg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
+            self.fg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.2)
+            # self.bg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
 
             # self.cross_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
 
@@ -386,9 +389,9 @@ class CMP_module(nn.Module):
         self.da_prompt_enhance  = da_prompt_enhance(semantic_dim=sam_dim, geometric_dim=256, query_dim=512)
 
         self.da_prompt_reducer = nn.Sequential(
-            nn.Linear(2*self.token_dim, self.token_dim//4),
+            nn.Linear(2*self.token_dim, self.token_dim//16),
             nn.GELU(),
-            nn.Linear(self.token_dim//4, sam_dim),
+            nn.Linear(self.token_dim//16, sam_dim),
         )
 
 
@@ -399,6 +402,7 @@ class CMP_module(nn.Module):
         )
 
         self.kshot_fgsim_fusion = HybridFusion(channels=256)
+        self.kshot_weight = nn.Parameter(torch.tensor(1.0))
 
         self.init_weights()
 
@@ -425,79 +429,77 @@ class CMP_module(nn.Module):
             elif isinstance(m, nn.Embedding):
                 nn.init.normal_(m.weight, mean=0, std=0.02)
     
+    # def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
+    #     bs = fg_mask.shape[0]
+    #     fg_mask = einops.rearrange(fg_mask,'b k h w -> (b k) 1 h w')
+    #     fg_mask = torch.nn.functional.interpolate(fg_mask, size=(256,256), mode='bilinear', align_corners=False)
+    #     sparse_embeddings, dense_embeddings = sam_prompt_encoder(points=None, masks=fg_mask, boxes=None, protos=None)
+    #     sparse_embeddings = sparse_embeddings[:bs]
+    #     sparse_embeddings = list(torch.split(sparse_embeddings, 1, dim=0))
+    #     dense_embeddings = self.kshot_fgsim_fusion(einops.rearrange(dense_embeddings,'(b l) c h w -> b l c h w',b=bs))
+    #     return sparse_embeddings, dense_embeddings
+
+
+    # def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
+    #     bs = fg_mask.shape[0]
+    #     fg_mask = einops.rearrange(fg_mask,'b k h w -> (b k) 1 h w')
+    #     fg_mask = torch.nn.functional.interpolate(fg_mask, size=(256,256), mode='bilinear', align_corners=False)
+    #     sparse_embeddings, dense_embeddings = sam_prompt_encoder(points=None, masks=fg_mask, boxes=None, protos=None)
+    #     sparse_embeddings = sparse_embeddings[:bs]
+    #     sparse_embeddings = list(torch.split(sparse_embeddings, 1, dim=0))
+    #     dense_embeddings = self.kshot_fgsim_fusion(einops.rearrange(dense_embeddings,'(b l) c h w -> b l c h w',b=bs))
+    #     return sparse_embeddings, dense_embeddings
+
+    # def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
+    #     sparse_embeddings, dense_embeddings = [], []
+    #     fg_mean = fg_mask.mean(dim=1, keepdim=True)
+    #     for item in fg_mean:
+    #         # item 1 32 32
+    #         points,labels = similarity_map_to_points(item, (1024,1024), t=0.9, down_sample= int(item.shape[-1]/16))
+    #         coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
+    #         labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
+    #         coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
+    #         mask_input = torch.nn.functional.interpolate(item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
+    #         sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
+    #         # sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
+    #         sparse_embeddings.append(sparse_embedding)
+    #         dense_embeddings.append(dense_embedding)
+    #     dense_embeddings = torch.cat(dense_embeddings, dim=0)
+
+    #     print(sparse_embeddings[0].shape,dense_embeddings.shape)
+    #     exit()
+            
+    # #     return sparse_embeddings, dense_embeddings
+
+
+
     def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
-        bs = fg_mask.shape[0]
-        fg_mask = einops.rearrange(fg_mask,'b k h w -> (b k) 1 h w')
-        fg_mask = torch.nn.functional.interpolate(fg_mask, size=(256,256), mode='bilinear', align_corners=False)
-        sparse_embeddings, dense_embeddings = sam_prompt_encoder(points=None, masks=fg_mask, boxes=None, protos=None)
-        sparse_embeddings = sparse_embeddings[:bs]
-        sparse_embeddings = list(torch.split(sparse_embeddings, 1, dim=0))
-        dense_embeddings = self.kshot_fgsim_fusion(einops.rearrange(dense_embeddings,'(b l) c h w -> b l c h w',b=bs))
+        sparse_embeddings, dense_embeddings = [], []
+        # fg_mean = fg_mask.mean(dim=1, keepdim=True)
+        for item in fg_mask: # batch 分开处理
+            this_batch_sparse_embeddings, this_batch_dense_embeddings = [], []
+            # 原来的是 1 32 32. 。现在的是 K 32 32
+            for _item in item:
+                _item = _item.unsqueeze(0)
+                points,labels = similarity_map_to_points(_item, (1024,1024), t=0.8, down_sample= int(_item.shape[-1]/16))
+                # print(len(points))
+                coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
+                labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
+                coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
+                mask_input = torch.nn.functional.interpolate(_item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
+                try:
+                    sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
+                except:
+                    sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
+                this_batch_sparse_embeddings.append(sparse_embedding)
+                this_batch_dense_embeddings.append(dense_embedding)
+            sparse_embeddings.append(this_batch_sparse_embeddings)
+            dense_embeddings.append(torch.cat(this_batch_dense_embeddings, dim=0))
+        dense_embeddings = torch.stack(dense_embeddings, dim=0)
+        dense_embeddings =  dense_embeddings[:,0,:,:]+ self.kshot_weight * self.kshot_fgsim_fusion(dense_embeddings)
+        sparse_embeddings = [item[0] for item in sparse_embeddings]
+        
         return sparse_embeddings, dense_embeddings
-
-
-    # def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
-    #     bs = fg_mask.shape[0]
-    #     fg_mask = einops.rearrange(fg_mask,'b k h w -> (b k) 1 h w')
-    #     fg_mask = torch.nn.functional.interpolate(fg_mask, size=(256,256), mode='bilinear', align_corners=False)
-    #     sparse_embeddings, dense_embeddings = sam_prompt_encoder(points=None, masks=fg_mask, boxes=None, protos=None)
-    #     sparse_embeddings = sparse_embeddings[:bs]
-    #     sparse_embeddings = list(torch.split(sparse_embeddings, 1, dim=0))
-    #     dense_embeddings = self.kshot_fgsim_fusion(einops.rearrange(dense_embeddings,'(b l) c h w -> b l c h w',b=bs))
-    #     return sparse_embeddings, dense_embeddings
-
-    # def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
-    #     sparse_embeddings, dense_embeddings = [], []
-    #     fg_mean = fg_mask.mean(dim=1, keepdim=True)
-    #     for item in fg_mean:
-    #         # points,labels = similarity_map_to_points(item, (1024,1024), t=0.8, down_sample= int(item.shape[-1]/16))
-    #         # coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
-    #         # labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
-    #         # coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
-    #         mask_input = torch.nn.functional.interpolate(item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
-    #         # sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
-    #         sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
-    #         sparse_embeddings.append(sparse_embedding)
-    #         dense_embeddings.append(dense_embedding)
-    #     dense_embeddings = torch.cat(dense_embeddings, dim=0)
-
-    #     print(sparse_embeddings[0].shape,dense_embeddings.shape)
-    #     exit()
-            
-    #     return sparse_embeddings, dense_embeddings
-
-
-
-
-    # def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
-    #     bs = fg_mask.shape[0]
-    #     fg_mask = einops.rearrange(fg_mask,'b k h w -> (b k) 1 h w')
-    #     fg_mask = torch.nn.functional.interpolate(fg_mask, size=(256,256), mode='bilinear', align_corners=False)
-    #     sparse_embeddings, dense_embeddings = sam_prompt_encoder(points=None, masks=fg_mask, boxes=None, protos=None)
-    #     sparse_embeddings = sparse_embeddings[:bs]
-    #     sparse_embeddings = list(torch.split(sparse_embeddings, 1, dim=0))
-    #     dense_embeddings = self.kshot_fgsim_fusion(einops.rearrange(dense_embeddings,'(b l) c h w -> b l c h w',b=bs))
-    #     return sparse_embeddings, dense_embeddings
-
-    # def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
-    #     sparse_embeddings, dense_embeddings = [], []
-    #     fg_mean = fg_mask.mean(dim=1, keepdim=True)
-    #     for item in fg_mean:
-    #         # points,labels = similarity_map_to_points(item, (1024,1024), t=0.8, down_sample= int(item.shape[-1]/16))
-    #         # coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
-    #         # labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
-    #         # coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
-    #         mask_input = torch.nn.functional.interpolate(item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
-    #         # sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
-    #         sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
-    #         sparse_embeddings.append(sparse_embedding)
-    #         dense_embeddings.append(dense_embedding)
-    #     dense_embeddings = torch.cat(dense_embeddings, dim=0)
-
-    #     print(sparse_embeddings[0].shape,dense_embeddings.shape)
-    #     exit()
-            
-    #     return sparse_embeddings, dense_embeddings
 
 
 
@@ -564,7 +566,9 @@ class CMP_module(nn.Module):
         # 2. concat the bg_token, bg_proto, learnable_token, then perform the background self-attention module
         _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto, self.bg_learnable_token.expand(bs, -1, -1)], dim=1)
         # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
-        _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
+        # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
+        _bg = self.fg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
+
         bg_len = _bg.shape[1]
         _bg = _bg[:, 0]
 

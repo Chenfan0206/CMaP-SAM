@@ -184,24 +184,11 @@ class CST_SAM(nn.Module):
 
         
         self.text_features = {}
-
-        md5 = calculate_md5_file(args.possible_bg_names_path)
-        cached_text_features_path = args.possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
-        if not os.path.exists(cached_text_features_path):
-            print("caching text features...")
-            text_features = self.cache_text_feature(args.possible_bg_names_path)
-            torch.save(text_features, cached_text_features_path)
-        else:
-            text_features = torch.load(cached_text_features_path, map_location='cpu')
-            print("text features loaded from cache: ", cached_text_features_path)
-        self.text_features["pascal_all"] = text_features
-
-
-        for benchmark in ['fss1000', "deepglobe", "lung", "isic"]:
-            possible_bg_names_dir = os.path.dirname(args.possible_bg_names_path)
-            possible_bg_names_path = os.path.join(possible_bg_names_dir, f"{benchmark}_possible_bg_names.json")
+        benchmarks = ['fss1000', "deepglobe", "lung", "isic", "pascal","coco"]
+        for benchmark in benchmarks:
+            possible_bg_names_path = os.path.join('data', f"{benchmark}_possible_bg_names.json")
             assert os.path.exists(possible_bg_names_path), f"{possible_bg_names_path} does not exist"
-            cached_text_features_path = possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
+            cached_text_features_path = possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{calculate_md5_file(possible_bg_names_path)}.pth')
             if not os.path.exists(cached_text_features_path):
                 print("caching text features...")
                 text_features = self.cache_text_feature(possible_bg_names_path)
@@ -210,6 +197,35 @@ class CST_SAM(nn.Module):
                 text_features = torch.load(cached_text_features_path, map_location='cpu')
                 print("text features loaded")
             self.text_features[benchmark] = text_features
+        self.text_features["pascal_all"] = self.text_features["pascal"]
+
+
+
+        # md5 = calculate_md5_file(args.possible_bg_names_path)
+        # cached_text_features_path = args.possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
+        # if not os.path.exists(cached_text_features_path):
+        #     print("caching text features...")
+        #     text_features = self.cache_text_feature(args.possible_bg_names_path)
+        #     torch.save(text_features, cached_text_features_path)
+        # else:
+        #     text_features = torch.load(cached_text_features_path, map_location='cpu')
+        #     print("text features loaded from cache: ", cached_text_features_path)
+        # self.text_features["pascal_all"] = text_features
+
+
+        # for benchmark in ['fss1000', "deepglobe", "lung", "isic", "pascal"]:
+        #     possible_bg_names_dir = os.path.dirname(args.possible_bg_names_path)
+        #     possible_bg_names_path = os.path.join(possible_bg_names_dir, f"{benchmark}_possible_bg_names.json")
+        #     assert os.path.exists(possible_bg_names_path), f"{possible_bg_names_path} does not exist"
+        #     cached_text_features_path = possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{md5}.pth')
+        #     if not os.path.exists(cached_text_features_path):
+        #         print("caching text features...")
+        #         text_features = self.cache_text_feature(possible_bg_names_path)
+        #         torch.save(text_features, cached_text_features_path)
+        #     else:
+        #         text_features = torch.load(cached_text_features_path, map_location='cpu')
+        #         print("text features loaded")
+        #     self.text_features[benchmark] = text_features
 
         
         # self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
@@ -564,12 +580,12 @@ class CST_SAM(nn.Module):
         original_unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> (b h) w c')  # rgb
         original_unnorm_img = cv2.cvtColor((original_unnorm_img.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
 
-        unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> b c h w nt', nt=similarity_map.shape[-1])  # rgb
+        unnorm_img = einops.repeat(unnorm(query_img), 'b c h w -> b c h w nt', nt=similarity_map.shape[1])  # rgb
         unnorm_img_vis = einops.rearrange(unnorm_img, 'b c h w nt -> (b h) (nt w) c')
         unnorm_img_vis = cv2.cvtColor((unnorm_img_vis.detach().cpu().numpy()*255).astype('uint8'), cv2.COLOR_RGB2BGR)
         # print(unnorm_img_vis.shape)
 
-        similarity_map_vis = torch.nn.functional.interpolate(einops.rearrange(similarity_map, 'b h w nt -> b nt h w '), size=img_size, mode='bilinear', align_corners=False)
+        similarity_map_vis = torch.nn.functional.interpolate(similarity_map, size=img_size, mode='bilinear', align_corners=False)
         similarity_map_vis = einops.rearrange((similarity_map_vis.detach().cpu().numpy()*255).astype('uint8'), 'b nt h w -> (b h) (nt w)')
         similarity_map_vis = cv2.applyColorMap(similarity_map_vis, cv2.COLORMAP_JET) # bgr
         # print(similarity_map_vis.shape)
@@ -692,6 +708,7 @@ class CST_SAM(nn.Module):
         return query_sam_feats_25811, query_sam_feats_1234, support_sam_feats_25811, support_sam_feats_1234
 
     def forward(self, batch, training,benchmark="pascal_all"):
+        # print(benchmark)
         bs = batch["query_img"].shape[0]
         img_size = batch["query_img"].shape[-2:]
         

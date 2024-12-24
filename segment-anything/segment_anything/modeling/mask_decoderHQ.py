@@ -70,7 +70,8 @@ class MaskDecoderHQ(MaskDecoder):
         self.num_mask_tokens = self.num_mask_tokens + 1
 
         self.compress_vit_feat = nn.Sequential(
-            nn.ConvTranspose2d(vit_dim, transformer_dim, kernel_size=2, stride=2),
+            # nn.ConvTranspose2d(vit_dim, transformer_dim, kernel_size=2, stride=2),
+            nn.ConvTranspose2d(vit_dim, transformer_dim, kernel_size=2, stride=2,groups=8),
             LayerNorm2d(transformer_dim),
             nn.GELU(),
             nn.ConvTranspose2d(transformer_dim, transformer_dim // 8, kernel_size=2, stride=2))

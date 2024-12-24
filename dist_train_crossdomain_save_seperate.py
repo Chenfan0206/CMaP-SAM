@@ -71,7 +71,7 @@ if __name__ == '__main__':
     # Arguments parsing
     parser = argparse.ArgumentParser(description='CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation')
     parser.add_argument('--datapath', type=str, default='./Datasets_HSN')
-    parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'fss","pascal_all'])
+    parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'fss","pascal_all',"isic","lung","deepglobe"])
     parser.add_argument('--fold', type=int, default=0, choices=[0, 1, 2, 3])
     # parser.add_argument('--condition', type=str, default='scribble', choices=['point', 'scribble', 'box', 'mask'])
 
@@ -111,10 +111,10 @@ if __name__ == '__main__':
     #     "coco": "data/coco_possible_bg_names.json",
     # }
     # args.possible_bg_names_path = possible_bg_names[args.benchmark]
-    if args.benchmark == 'pascal_all':
-        args.possible_bg_names_path = "data/pascal_possible_bg_names.json"
-    else:
-        args.possible_bg_names_path = "data/{}_possible_bg_names.json".format(args.benchmark)
+    # if args.benchmark == 'pascal_all':
+    #     args.possible_bg_names_path = "data/pascal_possible_bg_names.json"
+    # else:
+    #     args.possible_bg_names_path = "data/{}_possible_bg_names.json".format(args.benchmark)
 
     
     
@@ -179,10 +179,13 @@ if __name__ == '__main__':
             if name.startswith('cmp'):
                 cmp_trainable_num += n_param
                 # print(name, n_param)
+                Logger.info("{}_____{}".format(name, n_param))
             if name.startswith('bst'):
                 bst_trainable_num += n_param
             if name.startswith('sam'):
                 sam_trainable_num += n_param
+                # print(name, n_param)
+                Logger.info("{}_____{}".format(name, n_param))
             if name.startswith('refiner'):
                 refiner_trainable_num += n_param
             if name.startswith('freq'):
@@ -235,7 +238,8 @@ if __name__ == '__main__':
     # val_benchmarks = ['fss1000', "deepglobe", "lung", "isic"]
     # val_splits = ['test','val','val', 'val']
 
-    val_benchmarks = ["lung"]
+    # val_benchmarks = ["lung"]
+    val_benchmarks = ["pascal"]
     val_splits = ['val']
 
     dataloaders_val = {}
@@ -280,7 +284,7 @@ if __name__ == '__main__':
                 break
             with accelerator.accumulate(model):
                 batch = utils.to_accelerator(batch, accelerator)
-                logit_mask= model(batch, training=True)
+                logit_mask= model(batch, training=True,benchmark=args.benchmark)
 
                 # # _logit_mask, logit_mask= model(batch, training=True)
                 # logit_masks= model(batch, training=True)
@@ -298,11 +302,11 @@ if __name__ == '__main__':
                         vis_dir = os.path.join(accelerator.project_dir, 'train_vis')
                         os.makedirs(vis_dir, exist_ok=True)
                         visualize(batch, pred_mask, vis_dir, epoch, idx)
-                
+                 
                 loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
 
                 # loss = 0.
-                # weights = [0.2, 0.3, 0.5]
+                # weights = [0.2, 0.3, 0.5]6
                 # for weight, logit_mask in zip(weights, logit_masks):
                 #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
                 # loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
@@ -356,7 +360,7 @@ if __name__ == '__main__':
                                 with torch.no_grad():
                                     # logit_mask= model(batch, training=False)
                                     # _logit_mask, logit_mask= model(batch, training=False)
-                                    logit_masks= model(batch, training=False,benchmark=val_benchmark)
+                                    logit_mask= model(batch, training=False,benchmark=val_benchmark)
                                     # logit_mask = logit_masks[-1]
                                     # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
                                     # logit_mask = ensemble_logits(logit_masks)
