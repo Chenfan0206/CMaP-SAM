@@ -343,10 +343,18 @@ class CMP_module(nn.Module):
 
 
         self.token_dim = token_dim[args.vlm_backbone_type]
-        self.fg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
-        self.bg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
-        self.fg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
-        self.bg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
+        # self.fg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
+        # self.bg_token = nn.Parameter(torch.randn(1, 1, self.token_dim))
+        # self.fg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
+        # self.bg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, self.token_dim))
+
+
+        self.fg_token = nn.Parameter(torch.randn(1, 1, sam_dim))
+        self.bg_token = nn.Parameter(torch.randn(1, 1, sam_dim))
+        self.fg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, sam_dim))
+        self.bg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, sam_dim))
+
+
         self.args = args
         
         # 2. init foregorund self-attention module, background self-attention module, and cross-attention module
@@ -358,12 +366,20 @@ class CMP_module(nn.Module):
         # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
 
         if args.attention_type == 'MHA':
-            self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
-            self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
-            # self.cross_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+            # self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+            # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+            # # self.cross_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True)
+
+
+            self.fg_self_attn = nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.1,batch_first=True)
+            self.bg_self_attn = nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.1,batch_first=True)
+            # self.cross_attn = nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.1,batch_first=True)
+
         elif args.attention_type == 'GQA':
             from grouped_query_attention_pytorch.attention import MultiheadGQA
-            self.fg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.2)
+            # self.fg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.2)
+            self.fg_self_attn = MultiheadGQA(embed_dim=sam_dim, query_heads=8, kv_heads=2, dropout=0.2)
+            
             # self.bg_self_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
 
             # self.cross_attn = MultiheadGQA(embed_dim=self.token_dim, query_heads=8, kv_heads=2, dropout=0.1)
@@ -388,17 +404,42 @@ class CMP_module(nn.Module):
 
         self.da_prompt_enhance  = da_prompt_enhance(semantic_dim=sam_dim, geometric_dim=256, query_dim=512)
 
+        # self.da_prompt_reducer = nn.Sequential(
+        #     nn.Linear(2*self.token_dim, self.token_dim//16),
+        #     nn.GELU(),
+        #     nn.Linear(self.token_dim//16, sam_dim),
+        # )
+
+        # self.da_prompt_reducer = nn.Sequential(
+        #     nn.Linear(2*self.sam_dim , self.token_dim//16),
+        #     nn.GELU(),
+        #     nn.Linear(self.token_dim//16, sam_dim),
+        # )
+
+
+        # self.da_prompt_reducer = nn.Linear(2*sam_dim, sam_dim)
         self.da_prompt_reducer = nn.Sequential(
-            nn.Linear(2*self.token_dim, self.token_dim//16),
+            nn.Linear(2*sam_dim, sam_dim//8),
             nn.GELU(),
-            nn.Linear(self.token_dim//16, sam_dim),
+            nn.Linear(sam_dim//8, sam_dim),
         )
 
+        # self.sam_dim_increase = nn.Sequential(
+        #     nn.Linear(sam_dim, sam_dim//2),
+        #     nn.GELU(),
+        #     nn.Linear(sam_dim//2, self.token_dim)
+        # )
 
-        self.sam_dim_increase = nn.Sequential(
-            nn.Linear(sam_dim, sam_dim//2),
+        # self.vlm_dim_decrease = nn.Sequential(
+        #     nn.Linear(self.token_dim, self.token_dim//2),
+        #     nn.GELU(),
+        #     nn.Linear(sam_dim//2, self.token_dim)
+        # )
+        # self.vlm_dim_decrease = nn.Linear(self.token_dim, sam_dim)
+        self.vlm_dim_decrease = nn.Sequential(
+            nn.Linear(self.token_dim, self.token_dim//8),
             nn.GELU(),
-            nn.Linear(sam_dim//2, self.token_dim)
+            nn.Linear(self.token_dim//8, sam_dim)
         )
 
         self.kshot_fgsim_fusion = HybridFusion(channels=256)
@@ -544,17 +585,17 @@ class CMP_module(nn.Module):
 
         support_proto_SAM = proto[0]
 
+        fg_proto = self.vlm_dim_decrease(fg_proto)
+        bg_proto = self.vlm_dim_decrease(bg_proto)
+
         # query_pseudo_prototype_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(query_pseudo_prototype_SAM[0],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
         # query_pseudo_prototype_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(query_pseudo_prototype_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
 
-        support_proto_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM,'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
+        # support_proto_SAM_fg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM,'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
         # support_proto_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
 
 
-
-        
-
-        _fg = torch.cat([self.fg_token.expand(bs, -1, -1), fg_proto, support_proto_SAM_fg,  self.fg_learnable_token.expand(bs, -1, -1)], dim=1)
+        _fg = torch.cat([self.fg_token.expand(bs, -1, -1), support_proto_SAM,fg_proto, self.fg_learnable_token.expand(bs, -1, -1)], dim=1)
        
         # _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
         _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0]
@@ -580,10 +621,7 @@ class CMP_module(nn.Module):
         # _fg = out[:, 0]
         # _bg = out[:, fg_len]
 
-
-        
-        da_prompt = torch.cat([_fg, _bg], dim=1) # 4 1024
-        da_prompt = self.da_prompt_reducer(da_prompt) # 4 256
+        da_prompt = self.da_prompt_reducer(torch.cat([_fg, _bg], dim=1)) # 4 256
 
 
 
