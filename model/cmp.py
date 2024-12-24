@@ -112,7 +112,30 @@ class HybridFusion(nn.Module):
             nn.Linear(channels//4, channels),
             nn.Sigmoid()
         )
+
+        self.channel_reduce = nn.Sequential(
+            nn.Linear(channels, channels//8),
+            nn.SiLU(),
+            nn.Linear(channels//8, 1),
+        )
         
+
+    # def affinity_enhance(self, A, mask):
+    #     # A : b H W H W
+    #     # mask : B N H W
+    #     h = mask.shape[-2]
+    #     A = einops.rearrange(A, 'b h1 w1 h2 w2 -> b (h1 w1) (h2 w2)')
+    #     mask = einops.rearrange(mask, 'b n h w -> b n (h w)')
+    #     tmp = torch.einsum('bxy, bny -> bnx', torch.softmax(A, dim=-1), mask)
+
+    #     _min = einops.reduce(tmp, 'b n x -> b n ()', reduction='min')
+    #     _max = einops.reduce(tmp, 'b n x -> b n ()', reduction='max')
+    #     tmp = (tmp - _min) / (_max - _min + 1e-8)
+    #     tmp = torch.where(torch.isnan(tmp.float()), torch.zeros_like(tmp), tmp)
+    #     tmp = einops.rearrange(tmp, 'b n (h w) -> b n h w', h=h)
+    #     return tmp
+
+
     def forward(self, x):
         # x: [B, L, C, H, W]
         B, L, C, H, W = x.shape
@@ -120,6 +143,15 @@ class HybridFusion(nn.Module):
         
         # 时序特征
         temp_feat = self.temporal_conv(x)
+
+        tmp = torch.mean(temp_feat, dim=[3, 4], keepdim=False)
+        tmp_norm = F.normalize(tmp, p=2, dim=1)
+        sim = torch.einsum('b c x, b c y -> b x y', tmp_norm, tmp_norm)
+        tmp = torch.einsum('b l x, b c x -> b l c', torch.softmax(sim, dim=-1), tmp)
+        tmp = self.channel_reduce(tmp).view(B,L)
+        tmp = F.softmax(tmp, dim=1).view(B,1,L,1,1)
+        temp_feat = temp_feat * tmp+temp_feat
+
         # 通道注意力
         chan_att = self.channel_att(x)  # [B, C]
         chan_att = chan_att.view(B, C, 1, 1, 1)  # 调整形状以便广播
