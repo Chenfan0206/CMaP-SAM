@@ -235,12 +235,12 @@ if __name__ == '__main__':
     dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'trn')
     # dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 
-    # val_benchmarks = ['fss1000', "deepglobe", "lung", "isic"]
-    # val_splits = ['test','val','val', 'val']
+    val_benchmarks = ['fss1000', "deepglobe", "lung", "isic"]
+    val_splits = ['test','val','val', 'val']
 
     # val_benchmarks = ["lung"]
-    val_benchmarks = ["pascal"]
-    val_splits = ['val']
+    # val_benchmarks = ["pascal"]
+    # val_splits = ['val']
 
     dataloaders_val = {}
     for val_benchmark, val_split in zip(val_benchmarks, val_splits):
@@ -331,7 +331,9 @@ if __name__ == '__main__':
             # if global_step % len(dataloader_trn) == 0:
                 
             
-            if global_step % len(dataloader_trn) == 0 or global_step % args.val_interval == 0:
+            # if global_step % len(dataloader_trn) == 0 or global_step % args.val_interval == 0:
+            if global_step % args.val_interval == 0:
+
 
                 average_meter.write_result('Training' ,epoch)
                 trn_avg_loss = utils.mean(average_meter.loss_buf)
