@@ -18,7 +18,8 @@ import numpy as np
 from segment_anything import sam_model_registry
 import torchvision
 from .cmp import CMP_module
-from .brided_side_tuning import BridgeSideTuning, Refiner_multistage
+# from .brided_side_tuning import BridgeSideTuning, Refiner_multistage
+from .refiner import Refiner
 import json
 import tqdm
 from typing import Dict, Tuple, List
@@ -171,7 +172,9 @@ class CST_SAM(nn.Module):
         
         self.cmp = CMP_module(args)
         # self.bst = BridgeSideTuning(args=args)
-        # self.refiner = Refiner(low_channels=64, inter_channels=16)
+        # self.refiner = Refiner(sam_dim=768, vlm_dim=768, inter_channels=32)
+        self.refiner = Refiner(sam_channel=256, vlm_channel=768, inner_channel=128)
+
 
         
         # if args.bst_backbone_type == "RN18":
@@ -347,6 +350,83 @@ class CST_SAM(nn.Module):
         return fg_support_proto, bg_support_proto, torch.cat(_fg,dim=1), torch.cat(_bg,dim=1),Aqq
 
         
+
+
+
+    def previous_fg_similarity(self, query_feat, support_feats, support_masks):
+        _fg = []
+        _bg = []
+        # query_feat: [b c h w] 
+        # support_masks B N H W
+        # support_feats b n c h w
+        # 
+        # # side = int(sm.shape[1] ** 0.5) # square output
+        # side = int(query_feat.shape[1] ** 0.5)
+        # query_feat = einops.rearrange(query_feat, 'b (h w) c -> b c h w', h=side)
+        query_feat = torch.relu(query_feat)
+        query_feat_norm = query_feat / (query_feat.norm(dim=1, keepdim=True)+1e-8)
+
+        fg_support_masks = F.interpolate(support_masks,size=support_feats.shape[-2:],mode="bilinear",align_corners=False)
+        Aqq, Aqs = self.get_affinit(query_feat_norm, support_feats, fg_support_masks)
+
+        
+        fg_support_proto = Weighted_GAP_Nway(torch.relu(support_feats), fg_support_masks).squeeze(-1).squeeze(-1)
+        fg_support_proto_norm = fg_support_proto / fg_support_proto.norm(dim=2, keepdim=True)
+        
+        fg_sm = torch.einsum('b c h w, b n c -> b n h w', query_feat_norm, fg_support_proto_norm)
+        _max = einops.reduce(fg_sm, 'b n h w -> b n () ()', reduction='max')
+        _min = einops.reduce(fg_sm, 'b n h w -> b n () ()', reduction='min')
+        fg_sm = (fg_sm - _min) / (_max - _min + 1e-8)
+        fg_sm = torch.where(torch.isnan(fg_sm.float()), torch.zeros_like(fg_sm), fg_sm)
+        # fg_sm = fg_sm**2
+
+        # bg_support_masks = 1 - fg_support_masks
+        # bg_support_proto = Weighted_GAP_Nway(torch.relu(support_feats), bg_support_masks).squeeze(-1).squeeze(-1)
+        # bg_support_proto_norm = bg_support_proto / bg_support_proto.norm(dim=2, keepdim=True)
+
+        # bg_sm = torch.einsum('b c h w, b n c -> b n h w', query_feat_norm, bg_support_proto_norm)
+        # bg_sm = bg_sm* (1-fg_sm)
+        # _max = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='max')
+        # _min = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='min')
+        # bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
+        # bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
+
+        # bg_sm = bg_sm* (1-fg_sm)
+        # _max = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='max')
+        # _min = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='min')
+        # bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
+        # bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
+
+
+        # fg_sm = self.affinity_enhance(Aqq, fg_sm)
+        # bg_sm = self.affinity_enhance(Aqq, bg_sm)
+
+        _fg.append(fg_sm)
+        # _bg.append(bg_sm)
+        for i in range(1):
+            fg_sm = self.affinity_enhance(Aqq, fg_sm)
+            _fg.append(fg_sm)
+            # bg_sm = self.affinity_enhance(Aqq, bg_sm)
+            # _bg.append(bg_sm)
+        
+        tmp = self.affinity_enhance_qs(Aqs, fg_support_masks)
+        _fg.append(tmp)
+        _fg.append(self.affinity_enhance(Aqq, tmp))
+
+        # tmp = self.affinity_enhance_qs(Aqs, bg_support_masks)
+        # _bg.append(tmp)
+        # _bg.append(self.affinity_enhance(Aqq, tmp))
+
+        # return fg_support_proto, bg_support_proto, fg_sm, bg_sm, Aqq
+        # return fg_support_proto, bg_support_proto, fg_sm_qs, bg_sm_qs, Aqq
+
+        # return fg_support_proto, bg_support_proto, torch.cat(_fg,dim=1), torch.cat(_bg,dim=1),Aqq
+        return torch.cat(_fg,dim=1)
+
+        
+
+
+
 
     def affinity_enhance(self, A, mask):
         # A : b H W H W
@@ -727,6 +807,8 @@ class CST_SAM(nn.Module):
             #     print("query_feat_stages_vlm.shape", item.shape)
             # exit()
             # query_feat.shape torch.Size([4, 512,32,32])
+
+
             # query_feat_stages_vlm.shape torch.Size([4, 768,32,32])
             # query_feat_stages_vlm.shape torch.Size([4, 768,32,32])
             # query_feat_stages_vlm.shape torch.Size([4, 768,32,32])
@@ -752,6 +834,20 @@ class CST_SAM(nn.Module):
             # print(visual_fg_prototype.shape, visual_bg_prototype.shape, visual_fg_similarity.shape, visual_bg_similarity.shape, Aqq.shape)
             # torch.Size([8, 1, 512]) torch.Size([8, 1, 512]) torch.Size([8, 1, 32, 32]) torch.Size([8, 1, 32, 32]) torch.Size([8, 32, 32, 32, 32])
             # exit()
+
+            # print("visual_fg_similarity.shape", visual_fg_similarity.shape)
+            
+
+            previous_visual_fg_similarity= []
+            for q,k in zip (query_feat_stages_vlm[:-1], support_feat_stages_vlm[:-1]):
+                previous_visual_fg_similarity.append(self.previous_fg_similarity(q, k, batch["support_masks"]))
+            # for item in previous_visual_fg_similarity:
+            #     print(item.shape)
+            # exit()
+            previous_visual_fg_similarity.append(visual_fg_similarity)
+
+
+
             # perform Aqq on  vlm_text_similarity, and concat with visual similarity
             _fg, _bg = self.get_fg_bg_similarity(visual_fg_similarity, visual_bg_similarity, vlm_text_similarity, Aqq)
             # print(_bg.shape) # 4 24 32 32
@@ -819,9 +915,44 @@ class CST_SAM(nn.Module):
 
         logits = self.forward_mask_decoder(query_feats=query_sam_feats_25811[-1] , q_sparse_em=sparse_embeddings,q_dense_em= dense_embeddings,interm_embeddings= [einops.rearrange(query_sam_feat, 'n c h w -> n h w c') for query_sam_feat in query_sam_feats_1234], ori_size=(512, 512), hq_token_weight  = da_prompt)# 2 个 [1 1 256 256]
 
+
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
 
-        return logits
+
+        logits_refine = self.refine(logits=logits,text_prior=vlm_text_similarity[:,0:1],   query_feat_stages_vlm=query_feat_stages_vlm,query_sam_feats_25811=query_sam_feats_25811,kshot_prior=previous_visual_fg_similarity,edge=batch["edge"])
+        logits_refine = F.interpolate(logits_refine, img_size, mode="bilinear", align_corners=False)
+
+        # return logits
+        return [logits, logits_refine]
+    
+
+    def refine(self, logits,text_prior, query_feat_stages_vlm,query_sam_feats_25811,kshot_prior,edge):
+        query_feat_stages_vlm = torch.stack(query_feat_stages_vlm, dim=0)
+        query_sam_feats_25811 = torch.stack(query_sam_feats_25811, dim=0)
+        kshot_prior = torch.stack(kshot_prior, dim=0)
+
+        out = self.refiner(sam_logit=logits, text_prior=text_prior, sam_feats=query_sam_feats_25811, kshot_prior=kshot_prior, vlm_feats=query_feat_stages_vlm, edge=edge)
+        return out
+
+        # batch = 4
+        # sam_logit = torch.randn(batch, 1, 256, 256)  yes
+        # text_prior = torch.randn(batch, 1, 32, 32)   yes
+        # k_shot = 5
+        # num_layer = 4
+        # sam_channel = 768
+        # vlm_channel = 768
+        # inner_channel = 128
+        # sam_feats = torch.randn(num_layer, batch, sam_channel, 32, 32)  yes
+        # kshot_prior = torch.randn(num_layer, batch, k_shot, 32, 32)    yes
+        # vlm_feats = torch.randn(num_layer, batch, vlm_channel, 32, 32)  yes
+        # edge = torch.randn(batch, 3, 256, 256)
+
+        # refiner = Refiner(sam_channel=sam_channel, vlm_channel=vlm_channel, inner_channel=inner_channel)
+        # print(sum([p.numel() for p in refiner.parameters()]))
+        # out = refiner(sam_logit=sam_logit, text_prior=text_prior, sam_feats=sam_feats, kshot_prior=kshot_prior, vlm_feats=vlm_feats, edge=edge)
+        # print(out.shape)
+
+
 
         # print(logits.shape)
         # exit()

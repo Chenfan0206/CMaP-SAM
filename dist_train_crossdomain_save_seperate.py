@@ -235,8 +235,12 @@ if __name__ == '__main__':
     dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'trn')
     # dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 
-    val_benchmarks = ['fss1000', "deepglobe", "lung", "isic"]
-    val_splits = ['test','val','val', 'val']
+    if args.benchmark == 'pascal_all':
+        val_benchmarks = ['fss1000', "deepglobe", "lung", "isic"]
+        val_splits = ['test','val','val', 'val']
+    if args.benchmark == 'pascal':
+        val_benchmarks = ['pascal']
+        val_splits = ['val']
 
     # val_benchmarks = ["lung"]
     # val_benchmarks = ["pascal"]
@@ -284,14 +288,16 @@ if __name__ == '__main__':
                 break
             with accelerator.accumulate(model):
                 batch = utils.to_accelerator(batch, accelerator)
-                logit_mask= model(batch, training=True,benchmark=args.benchmark)
+                # logit_mask= model(batch, training=True,benchmark=args.benchmark)
+                logit_masks= model(batch, training=True,benchmark=args.benchmark)
+
 
                 # # _logit_mask, logit_mask= model(batch, training=True)
                 # logit_masks= model(batch, training=True)
 
                 # # logit_mask = logit_masks[-1]
                 # # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
-                # logit_mask = ensemble_logits(logit_masks)
+                logit_mask = ensemble_logits(logit_masks)
 
 
                 pred_mask = torch.sigmoid(logit_mask) > 0.5
@@ -303,13 +309,13 @@ if __name__ == '__main__':
                         os.makedirs(vis_dir, exist_ok=True)
                         visualize(batch, pred_mask, vis_dir, epoch, idx)
                  
-                loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
 
                 # loss = 0.
-                # weights = [0.2, 0.3, 0.5]6
+                # weights = [0.2, 0.3, 0.5]
                 # for weight, logit_mask in zip(weights, logit_masks):
                 #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
-                # loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
                 
                 
                 optimizer.zero_grad()
@@ -362,15 +368,15 @@ if __name__ == '__main__':
                                 with torch.no_grad():
                                     # logit_mask= model(batch, training=False)
                                     # _logit_mask, logit_mask= model(batch, training=False)
-                                    logit_mask= model(batch, training=False,benchmark=val_benchmark)
+                                    logit_masks= model(batch, training=False,benchmark=val_benchmark)
                                     # logit_mask = logit_masks[-1]
                                     # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
-                                    # logit_mask = ensemble_logits(logit_masks)
+                                    logit_mask = ensemble_logits(logit_masks)
 
 
                                     pred_mask = torch.sigmoid(logit_mask) > 0.5
                                     pred_mask = pred_mask.float()
-                                    loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                                    # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
                                     # loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
                                     # loss_2 = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
 
@@ -382,7 +388,7 @@ if __name__ == '__main__':
                                     # weights = [0.2, 0.3, 0.5]
                                     # for weight, logit_mask in zip(weights, logit_masks):
                                     #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
-                                    # loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                                    loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
 
                             
                         if accelerator.is_main_process:

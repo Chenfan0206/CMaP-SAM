@@ -13,6 +13,11 @@ import albumentations as A
 import cv2
 from tqdm import tqdm
 
+
+from common.vis import Visualizer
+visualizer = Visualizer()
+visualizer.initialize(True)
+
 class DatasetCOCO(Dataset):
     def __init__(self, datapath, fold, transform, split, shot, use_original_imgsize,preload=False):
         self.split = 'val' if split in ['val', 'test'] else 'trn'
@@ -36,7 +41,36 @@ class DatasetCOCO(Dataset):
         with open(_json_path, 'r') as f:
             self.fg_bg_classes = json.load(f)
 
+    def get_gabor_response(self,image):
+        frequency = 0.2
+        theta = np.pi/5
+        bandwidth = 2.5
+        sigma = 8.0
+        g_kernel = cv2.getGaborKernel((3, 3), sigma, theta, frequency, bandwidth)
+        gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        gabor_response = cv2.filter2D(gray_image, cv2.CV_64F, g_kernel)
+        _min = gabor_response.min()
+        _max = gabor_response.max()
+        gabor_response = (gabor_response - _min)/(_max - _min)
+        return gabor_response
 
+    def get_scharr_response(self,image):
+        gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        scharrx = cv2.Scharr(gray_image, cv2.CV_64F, 1, 0)
+        scharry = cv2.Scharr(gray_image, cv2.CV_64F, 0, 1)
+        absx = cv2.convertScaleAbs(scharrx)
+        absy = cv2.convertScaleAbs(scharry)
+        scharr_response = cv2.addWeighted(absx, 0.5, absy, 0.5, 0)
+        return scharr_response
+    
+    def get_sobel_response(self,image):
+        gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        sobelx = cv2.Sobel(gray_image, cv2.CV_64F, 1, 0, ksize=3)
+        sobely = cv2.Sobel(gray_image, cv2.CV_64F, 0, 1, ksize=3)
+        absx = cv2.convertScaleAbs(sobelx)
+        absy = cv2.convertScaleAbs(sobely)
+        sobel_response = cv2.addWeighted(absx, 0.5, absy, 0.5, 0)
+        return sobel_response
 
 
     def __len__(self):

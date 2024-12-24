@@ -16,6 +16,11 @@ import cv2
 import json
 import random
 
+
+from common.vis import Visualizer
+visualizer = Visualizer()
+visualizer.initialize(True)
+
 class DatasetISICV1(Dataset):
     def __init__(self, datapath, fold, transform, split, shot, num=600,use_original_imgsize=False, preload=False):
         self.split = split
@@ -40,6 +45,38 @@ class DatasetISICV1(Dataset):
         return self.num
         # return 50
 
+    def get_gabor_response(self,image):
+        frequency = 0.2
+        theta = np.pi/5
+        bandwidth = 2.5
+        sigma = 8.0
+        g_kernel = cv2.getGaborKernel((3, 3), sigma, theta, frequency, bandwidth)
+        gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        gabor_response = cv2.filter2D(gray_image, cv2.CV_64F, g_kernel)
+        _min = gabor_response.min()
+        _max = gabor_response.max()
+        gabor_response = (gabor_response - _min)/(_max - _min)
+        return gabor_response
+
+    def get_scharr_response(self,image):
+        gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        scharrx = cv2.Scharr(gray_image, cv2.CV_64F, 1, 0)
+        scharry = cv2.Scharr(gray_image, cv2.CV_64F, 0, 1)
+        absx = cv2.convertScaleAbs(scharrx)
+        absy = cv2.convertScaleAbs(scharry)
+        scharr_response = cv2.addWeighted(absx, 0.5, absy, 0.5, 0)
+        return scharr_response
+    
+    def get_sobel_response(self,image):
+        gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        sobelx = cv2.Sobel(gray_image, cv2.CV_64F, 1, 0, ksize=3)
+        sobely = cv2.Sobel(gray_image, cv2.CV_64F, 0, 1, ksize=3)
+        absx = cv2.convertScaleAbs(sobelx)
+        absy = cv2.convertScaleAbs(sobely)
+        sobel_response = cv2.addWeighted(absx, 0.5, absy, 0.5, 0)
+        return sobel_response
+
+
     def __getitem__(self, idx):
         query_name, support_names, class_sample = self.sample_episode(idx)
         query_img, query_mask, support_imgs, support_masks = self.load_frame(query_name, support_names)
@@ -48,6 +85,13 @@ class DatasetISICV1(Dataset):
         # query_mask = F.interpolate(query_mask.unsqueeze(0).unsqueeze(0).float(), query_img.size()[-2:], mode='nearest').squeeze()
         _tmp = self.transform(image=query_img,mask=query_mask)
         query_img = _tmp['image']
+
+        _query_img = cv2.resize(cv2.cvtColor(visualizer.to_numpy(query_img,'img'), cv2.COLOR_RGB2BGR), (256, 256))
+        _canny = np.asarray(cv2.Canny(_query_img, 100, 200), dtype=np.float32)/255
+        _sobel = np.asarray(self.get_sobel_response(_query_img), dtype=np.float32)/255
+        _gabor = np.asarray(self.get_gabor_response(_query_img), dtype=np.float32)
+        edge = np.stack([_canny,_sobel,_gabor],axis=0)
+
         query_mask = _tmp['mask']
 
 
@@ -77,7 +121,9 @@ class DatasetISICV1(Dataset):
 
                  'fg_name': self.classes[class_sample],
                 'possible_bg_names': self.fg_bg_classes[self.classes[class_sample]],
-                "query_ignore_idx":torch.zeros_like(query_mask)}
+                "query_ignore_idx":torch.zeros_like(query_mask),
+                "edge":torch.tensor(edge),
+                }
 
         return batch
 

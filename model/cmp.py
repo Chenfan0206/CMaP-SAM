@@ -120,22 +120,6 @@ class HybridFusion(nn.Module):
         )
         
 
-    # def affinity_enhance(self, A, mask):
-    #     # A : b H W H W
-    #     # mask : B N H W
-    #     h = mask.shape[-2]
-    #     A = einops.rearrange(A, 'b h1 w1 h2 w2 -> b (h1 w1) (h2 w2)')
-    #     mask = einops.rearrange(mask, 'b n h w -> b n (h w)')
-    #     tmp = torch.einsum('bxy, bny -> bnx', torch.softmax(A, dim=-1), mask)
-
-    #     _min = einops.reduce(tmp, 'b n x -> b n ()', reduction='min')
-    #     _max = einops.reduce(tmp, 'b n x -> b n ()', reduction='max')
-    #     tmp = (tmp - _min) / (_max - _min + 1e-8)
-    #     tmp = torch.where(torch.isnan(tmp.float()), torch.zeros_like(tmp), tmp)
-    #     tmp = einops.rearrange(tmp, 'b n (h w) -> b n h w', h=h)
-    #     return tmp
-
-
     def forward(self, x):
         # x: [B, L, C, H, W]
         B, L, C, H, W = x.shape
