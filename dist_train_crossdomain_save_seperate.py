@@ -71,7 +71,7 @@ if __name__ == '__main__':
     # Arguments parsing
     parser = argparse.ArgumentParser(description='CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation')
     parser.add_argument('--datapath', type=str, default='./Datasets_HSN')
-    parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'fss","pascal_all',"isic","lung","deepglobe"])
+    parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'fss','pascal_all','isic','lung','deepglobe'])
     parser.add_argument('--fold', type=int, default=0, choices=[0, 1, 2, 3])
     # parser.add_argument('--condition', type=str, default='scribble', choices=['point', 'scribble', 'box', 'mask'])
 
