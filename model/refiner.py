@@ -81,6 +81,13 @@ class RefinerSingleStage(nn.Module):
             nn.GroupNorm(num_channels=inner_channel, num_groups=4, eps=1e-6, affine=True), 
             nn.SiLU()
         )
+        side_in_channel = {
+            0: 112,
+            1: 40,
+            2: 24,
+            3: 16
+        }
+        self.side_branch = nn.Conv2d(in_channels=side_in_channel[stage_idx], out_channels=inner_channel, kernel_size=3, padding=1)
         self.kshot_increase = nn.Conv2d(in_channels=1, out_channels=inner_channel, kernel_size=3, padding=1)
         self.kshot_prior_fusion = HybridFusion(inner_channel)
         self.feat_reduce = nn.Sequential(
@@ -90,10 +97,10 @@ class RefinerSingleStage(nn.Module):
             nn.SiLU()
         )
         final_in_channel  = {
-            0: inner_channel*3,
-            1: inner_channel*4,
-            2: inner_channel*4,
-            3: inner_channel*5
+            0: inner_channel*4,
+            1: inner_channel*5,
+            2: inner_channel*5,
+            3: inner_channel*6
         }
         self.final_fusion1 = nn.Sequential(
             nn.Conv2d(in_channels=final_in_channel[stage_idx], out_channels=inner_channel, kernel_size=3, padding=1,groups=inner_channel),
@@ -109,19 +116,20 @@ class RefinerSingleStage(nn.Module):
                 x = F.interpolate(x, size=(self.size, self.size), mode='bilinear', align_corners=False)
         return x
 
-    def forward(self, sam_logit, text_prior,sam_feat, kshot_prior,vlm_feat, edge_feat=None, previous_feat=None):
+    def forward(self, sam_logit, text_prior,sam_feat, kshot_prior,vlm_feat, edge_feat=None, previous_feat=None,side_feat=None):
         b = sam_logit.shape[0]
 
-        sam_logit,text_prior,sam_feat,kshot_prior,vlm_feat,previous_feat,edge_feat = map(self.check_size, [sam_logit,text_prior,sam_feat,kshot_prior,vlm_feat,previous_feat,edge_feat])
+        sam_logit,text_prior,sam_feat,kshot_prior,vlm_feat,previous_feat,edge_feat,side_feat = map(self.check_size, [sam_logit,text_prior,sam_feat,kshot_prior,vlm_feat,previous_feat,edge_feat,side_feat])
 
         sam_text = self.sam_text_conv(torch.cat([sam_logit, text_prior], dim=1))
         feat = self.feat_reduce(torch.cat([sam_feat, vlm_feat], dim=1))
+        side_feat = self.side_branch(side_feat)
 
         kshot_prior = kshot_prior.unsqueeze(2).view(-1, 1, self.size, self.size)
         kshot_prior = einops.rearrange(self.kshot_increase(kshot_prior), '(B k) C H W -> B k C H W', B=b)
         kshot_prior = self.kshot_prior_fusion(kshot_prior)
 
-        feat = [sam_text, kshot_prior, feat]
+        feat = [sam_text, kshot_prior, feat, side_feat]
         if previous_feat is not None:
             feat.append(previous_feat)
         if edge_feat is not None:
@@ -185,18 +193,10 @@ class Refiner(nn.Module):
             return intermediate
 
 
-
-
-
-
-
-
-
-
     def forward(self, sam_logit, text_prior,sam_feats, kshot_prior,vlm_feats, edge,x):
         sam_logit = torch.sigmoid(sam_logit)
         previous_feat,edge_feat = None, None
-        # side_feats = self.forward_EB0(x)
+        side_feats = self.forward_EB0(x)
         for i in range(4):
             # if i !=3:
             #     previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[i], kshot_prior[i], vlm_feats[i], edge_feat, previous_feat)
@@ -204,10 +204,10 @@ class Refiner(nn.Module):
             #     edge_feat = self.edge_process(edge)
             #     previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[i], kshot_prior[i], vlm_feats[i], edge_feat, previous_feat)
             if i !=3:
-                previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[3-i], kshot_prior[3-i], vlm_feats[3-i], edge_feat, previous_feat)
+                previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[3-i], kshot_prior[3-i], vlm_feats[3-i], edge_feat, previous_feat,side_feats[3-i])
             if i == 3:
                 edge_feat = self.edge_process(edge)
-                previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[3-i], kshot_prior[3-i], vlm_feats[3-i], edge_feat, previous_feat)
+                previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[3-i], kshot_prior[3-i], vlm_feats[3-i], edge_feat, previous_feat,side_feats[3-i])
         
         sam_logit = F.interpolate(sam_logit, size=(previous_feat.shape[-2], previous_feat.shape[-1]), mode='bilinear', align_corners=False)
         text_prior = F.interpolate(text_prior, size=(previous_feat.shape[-2], previous_feat.shape[-1]), mode='bilinear', align_corners=False)
