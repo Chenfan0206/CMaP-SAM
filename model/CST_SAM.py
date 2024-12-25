@@ -173,7 +173,9 @@ class CST_SAM(nn.Module):
         self.cmp = CMP_module(args)
         # self.bst = BridgeSideTuning(args=args)
         # self.refiner = Refiner(sam_dim=768, vlm_dim=768, inter_channels=32)
-        self.refiner = Refiner(sam_channel=256, vlm_channel=768, inner_channel=128)
+        # self.refiner = Refiner(sam_channel=256, vlm_channel=768, inner_channel=128)
+        self.refiner = Refiner(sam_channel=768, vlm_channel=768, inner_channel=128)
+
 
 
         
@@ -927,7 +929,8 @@ class CST_SAM(nn.Module):
         logits_refine = self.refiner(
             sam_logit=logits, 
             text_prior=vlm_text_similarity[:,0:1], 
-            sam_feats= torch.stack(query_sam_feats_25811, dim=0),
+            # sam_feats= torch.stack(query_sam_feats_25811, dim=0),
+            sam_feats= torch.stack(query_sam_feats_1234, dim=0),
             kshot_prior=torch.stack(previous_visual_fg_similarity, dim=0),
             vlm_feats=torch.stack(query_feat_stages_vlm, dim=0), 
             edge=batch["edge"], 
