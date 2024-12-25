@@ -180,7 +180,7 @@ class DatasetDeepglobeV1(Dataset):
             os.path.join(self.base_path, cat)
             img_paths = sorted([path for path in glob.glob('%s/*' % os.path.join(self.base_path, cat, 'test', 'origin'))])
 
-            print(cat, len(img_paths))
+            # print(cat, len(img_paths))
             
             for img_path in img_paths:
                 if os.path.basename(img_path).split('.')[1] == 'jpg':
