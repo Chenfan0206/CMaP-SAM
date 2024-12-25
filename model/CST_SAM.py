@@ -873,6 +873,11 @@ class CST_SAM(nn.Module):
 
         # query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
 
+        query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], vlm_text_similarity[:,0:1], vlm_text_similarity[:,1:])
+
+        # print(query_pseudo_fg_prototype_SAM.shape, query_pseudo_bg_prototype_SAM.shape)
+        # exit()
+
 
         support_proto_SAM = self.get_support_prototype_SAM_Nway(support_sam_feats_25811[-1], batch["support_masks"]) # 256
 
@@ -882,14 +887,12 @@ class CST_SAM(nn.Module):
 
 
 
-
-
         # # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder.mask_downscaling)
 
 
         # # sparse_embeddings, dense_embeddings = self.cmp(fg_prototype, fg_similarity, bg_prototype, bg_similarity, query_feat, self.sam_model.prompt_encoder)
 
-        sparse_embeddings, dense_embeddings, da_prompt = self.cmp(fg_prototype, _fg, bg_prototype, _bg, query_feat_vlm, self.sam_model.prompt_encoder,support_proto_SAM)
+        sparse_embeddings, dense_embeddings, da_prompt = self.cmp(fg_prototype, _fg, bg_prototype, _bg, query_feat_vlm, self.sam_model.prompt_encoder,support_proto_SAM,query_pseudo_prototype_SAM)
 
 
         # print(sparse_embeddings.shape, dense_embeddings.shape) # torch.Size([4, 256]) torch.Size([4, 256, 64, 64])

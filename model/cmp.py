@@ -595,11 +595,14 @@ class CMP_module(nn.Module):
 
 
 
-    def forward(self, fg_proto, fg_mask, bg_proto, bg_mask, query_feat,sam_prompt_encoder,proto):
+    def forward(self, fg_proto, fg_mask, bg_proto, bg_mask, query_feat,sam_prompt_encoder,proto,proto_pseudo):
         # 1. concat the  fg_token, fg_proto, learnable_token, then perform the foreground self-attention module
         bs = fg_proto.shape[0]
 
-        support_proto_SAM = proto[0]
+        # support_proto_SAM = proto[0]
+        support_proto_fg_SAM,support_proto_bg_SAM = proto
+        query_pseudo_fg_prototype_SAM,query_pseudo_bg_prototype_SAM = proto_pseudo
+
 
         fg_proto = self.vlm_dim_decrease(fg_proto)
         bg_proto = self.vlm_dim_decrease(bg_proto)
@@ -611,7 +614,9 @@ class CMP_module(nn.Module):
         # support_proto_SAM_bg = einops.rearrange(self.sam_dim_increase(einops.rearrange(support_proto_SAM[1],'b n d -> (b n) d')), '(b n) d -> b n d',b=bs)
 
 
-        _fg = torch.cat([self.fg_token.expand(bs, -1, -1), support_proto_SAM,fg_proto, self.fg_learnable_token.expand(bs, -1, -1)], dim=1)
+        # _fg = torch.cat([self.fg_token.expand(bs, -1, -1), support_proto_SAM,fg_proto, self.fg_learnable_token.expand(bs, -1, -1)], dim=1)
+        _fg = torch.cat([self.fg_token.expand(bs, -1, -1), support_proto_fg_SAM,query_pseudo_fg_prototype_SAM,fg_proto, self.fg_learnable_token.expand(bs, -1, -1)], dim=1)
+
        
         # _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
         _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0]
@@ -621,7 +626,7 @@ class CMP_module(nn.Module):
 
     
         # 2. concat the bg_token, bg_proto, learnable_token, then perform the background self-attention module
-        _bg = torch.cat([self.bg_token.expand(bs, -1, -1), bg_proto, self.bg_learnable_token.expand(bs, -1, -1)], dim=1)
+        _bg = torch.cat([self.bg_token.expand(bs, -1, -1),support_proto_bg_SAM, query_pseudo_bg_prototype_SAM,bg_proto, self.bg_learnable_token.expand(bs, -1, -1)], dim=1)
         # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
         # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
         _bg = self.fg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
