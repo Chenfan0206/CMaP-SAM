@@ -164,6 +164,73 @@ class MultiHeadCrossAttention(nn.Module):
 
 
 
+class HybridFusion(nn.Module):
+    # 用来将[B, L, C, H, W]的可变长度L的特诊融合到一起， 输出[B, C, H, W]
+    def __init__(self, channels=256):
+        super().__init__()
+        
+        self.temporal_conv = nn.Sequential(
+            nn.Conv3d(channels, channels, kernel_size=(3,1,1), padding=(1,0,0),groups=channels),
+            # nn.LayerNorm(channels),
+            nn.SiLU(),
+            nn.Conv3d(channels, channels, kernel_size=(1,1,1), padding=(0,0,0))
+            )
+        
+        # 空间处理
+        # self.spatial_conv = nn.Conv2d(channels, channels, kernel_size=3, padding=1)
+        self.spatial_conv = nn.Sequential(
+            nn.Conv2d(channels, channels, kernel_size=3, padding=1,groups=channels),
+            nn.SiLU(),
+            nn.Conv2d(channels, channels, kernel_size=1, padding=0)
+            )
+
+
+        # 通道注意力 - 修改为使用Linear层
+        self.channel_att = nn.Sequential(
+            nn.AdaptiveAvgPool3d((1,1,1)),
+            nn.Flatten(),  # 展平
+            nn.Linear(channels, channels//4),
+            nn.SiLU(),
+            nn.Linear(channels//4, channels),
+            nn.Sigmoid()
+        )
+
+        self.channel_reduce = nn.Sequential(
+            nn.Linear(channels, channels//8),
+            nn.SiLU(),
+            nn.Linear(channels//8, 1),
+        )
+        
+
+    def forward(self, x):
+        # x: [B, L, C, H, W]
+        B, L, C, H, W = x.shape
+        x = x.permute(0, 2, 1, 3, 4)  # [B, C, L, H, W]
+        
+        # 时序特征
+        temp_feat = self.temporal_conv(x)
+
+        tmp = torch.mean(temp_feat, dim=[3, 4], keepdim=False)
+        tmp_norm = F.normalize(tmp, p=2, dim=1)
+        sim = torch.einsum('b c x, b c y -> b x y', tmp_norm, tmp_norm)
+        tmp = torch.einsum('b l x, b c x -> b l c', torch.softmax(sim, dim=-1), tmp)
+        tmp = self.channel_reduce(tmp).view(B,L)
+        tmp = F.softmax(tmp, dim=1).view(B,1,L,1,1)
+        temp_feat = temp_feat * tmp+temp_feat
+
+        # 通道注意力
+        chan_att = self.channel_att(x)  # [B, C]
+        chan_att = chan_att.view(B, C, 1, 1, 1)  # 调整形状以便广播
+        temp_feat = temp_feat * chan_att
+        
+        out = torch.mean(temp_feat, dim=2)  # [B, C, H, W]
+        out = self.spatial_conv(out)
+        
+        return out
+
+
+
+
 
 
 class SideAdapter2D(nn.Module):
@@ -175,57 +242,75 @@ class SideAdapter2D(nn.Module):
         self.adapter_inner_dim = 64
         self.dense_dim = dense_dim
         self.sparse_dim = sparse_dim
+
+        self.dim_increase = nn.Sequential(
+            nn.Conv2d(in_channels=1, out_channels=self.dense_dim, kernel_size=3, padding=1, bias=False),
+            nn.GroupNorm(num_groups=16, num_channels=self.dense_dim),
+            nn.GELU())
+        self.fusion = HybridFusion(channels=self.dense_dim)
         
         
-        self.fg_mean_conv = nn.Sequential(
-            nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
-            nn.GELU()
-        )
+        # self.fg_mean_conv = nn.Sequential(
+        #     nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
+        #     nn.GELU()
+        # )
 
-        self.fg_variance_conv = nn.Sequential(
-            nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
-            nn.GELU()
-        )
-        self.bg_variance_conv = nn.Sequential(
-            nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
-            nn.GELU()
-        )
-        self.bg_mean_conv = nn.Sequential(
-            nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
-            nn.GELU()
-        )
+        # self.fg_variance_conv = nn.Sequential(
+        #     nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
+        #     nn.GELU()
+        # )
+        # self.bg_variance_conv = nn.Sequential(
+        #     nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
+        #     nn.GELU()
+        # )
+        # self.bg_mean_conv = nn.Sequential(
+        #     nn.Conv2d(1, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False),
+        #     nn.GELU()
+        # )
 
-        self.adapter = nn.Sequential(
-            nn.Conv2d(self.adapter_inner_dim*4, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False,groups=8),
-            nn.GELU(),
-            nn.Conv2d(self.adapter_inner_dim, self.dense_dim , kernel_size=3, padding=1, bias=False,groups=8),
-        )
+        # self.adapter = nn.Sequential(
+        #     nn.Conv2d(self.adapter_inner_dim*4, self.adapter_inner_dim, kernel_size=3, padding=1, bias=False,groups=8),
+        #     nn.GELU(),
+        #     nn.Conv2d(self.adapter_inner_dim, self.dense_dim , kernel_size=3, padding=1, bias=False,groups=8),
+        # )
         
         self.alpha = nn.Parameter(torch.zeros(self.dense_dim))
 
     
 
     def forward(self, fg_masks, bg_masks, dense_embeddings):
+        fg_masks = torch.nn.functional.interpolate(fg_masks, size=(dense_embeddings.shape[-2],dense_embeddings.shape[-1]), mode='bilinear', align_corners=False)
+        bs = fg_masks.shape[0]
+        fg_masks = self.dim_increase(einops.rearrange(fg_masks,'b k h w -> (b k) 1 h w'))
+        fg_masks = einops.rearrange(fg_masks,'(b k) c h w -> b k c h w',b=bs)
+        fg_masks = self.fusion(fg_masks)
 
-        fg_mean = fg_masks.mean(dim=1, keepdim=True)
-        fg_mean = torch.nn.functional.interpolate(fg_mean, size=(256,256), mode='bilinear', align_corners=False)
+        # print(fg_masks.shape,bg_masks.shape,dense_embeddings.shape)
+        # exit()
 
-        fg_variance = fg_masks.var(dim=1, keepdim=True)
-        bg_mean = bg_masks.mean(dim=1, keepdim=True)
-        bg_variance = bg_masks.var(dim=1, keepdim=True)
+        # fg_mean = fg_masks.mean(dim=1, keepdim=True)
+        # fg_mean = torch.nn.functional.interpolate(fg_mean, size=(256,256), mode='bilinear', align_corners=False)
 
-        fg_mean = torch.nn.functional.interpolate(fg_mean, size=(64,64), mode='bilinear', align_corners=False)
-        fg_variance = torch.nn.functional.interpolate(fg_variance, size=(64,64), mode='bilinear', align_corners=False)
-        bg_mean = torch.nn.functional.interpolate(bg_mean, size=(64,64), mode='bilinear', align_corners=False)
-        bg_variance = torch.nn.functional.interpolate(bg_variance, size=(64,64), mode='bilinear', align_corners=False)
+        # fg_variance = fg_masks.var(dim=1, keepdim=True)
+        # bg_mean = bg_masks.mean(dim=1, keepdim=True)
+        # bg_variance = bg_masks.var(dim=1, keepdim=True)
 
-        fg_mean = self.fg_mean_conv(fg_mean)
-        fg_variance = self.fg_variance_conv(fg_variance)
-        bg_variance = self.bg_variance_conv(bg_variance)
-        bg_mean = self.bg_mean_conv(bg_mean)
+        # fg_mean = torch.nn.functional.interpolate(fg_mean, size=(64,64), mode='bilinear', align_corners=False)
+        # fg_variance = torch.nn.functional.interpolate(fg_variance, size=(64,64), mode='bilinear', align_corners=False)
+        # bg_mean = torch.nn.functional.interpolate(bg_mean, size=(64,64), mode='bilinear', align_corners=False)
+        # bg_variance = torch.nn.functional.interpolate(bg_variance, size=(64,64), mode='bilinear', align_corners=False)
 
+        # fg_mean = self.fg_mean_conv(fg_mean)
+        # fg_variance = self.fg_variance_conv(fg_variance)
+        # bg_variance = self.bg_variance_conv(bg_variance)
+        # bg_mean = self.bg_mean_conv(bg_mean)
 
-        dense_embeddings = dense_embeddings + self.adapter(torch.cat([fg_mean, fg_variance, bg_variance, bg_mean], dim=1)) * self.alpha[None,:,None,None]
+        # print(dense_embeddings.shape)
+        # print(fg_masks.shape)
+        # exit()
+
+        dense_embeddings = dense_embeddings + fg_masks  * self.alpha[None,:,None,None]
+        # print(dense_embeddings.shape)
 
         return dense_embeddings
 
