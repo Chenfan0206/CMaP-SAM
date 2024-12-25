@@ -919,19 +919,21 @@ class CST_SAM(nn.Module):
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
 
 
-        logits_refine = self.refine(logits=logits,text_prior=vlm_text_similarity[:,0:1],   query_feat_stages_vlm=query_feat_stages_vlm,query_sam_feats_25811=query_sam_feats_25811,kshot_prior=previous_visual_fg_similarity,edge=batch["edge"])
+       
+
+        logits_refine = self.refine(logits=logits,text_prior=vlm_text_similarity[:,0:1],   query_feat_stages_vlm=query_feat_stages_vlm,query_sam_feats_25811=query_sam_feats_25811,kshot_prior=previous_visual_fg_similarity,edge=batch["edge"],x=renorm(batch["query_img"]))
         logits_refine = F.interpolate(logits_refine, img_size, mode="bilinear", align_corners=False)
 
         # return logits
         return [logits, logits_refine]
     
 
-    def refine(self, logits,text_prior, query_feat_stages_vlm,query_sam_feats_25811,kshot_prior,edge):
+    def refine(self, logits,text_prior, query_feat_stages_vlm,query_sam_feats_25811,kshot_prior,edge,x):
         query_feat_stages_vlm = torch.stack(query_feat_stages_vlm, dim=0)
         query_sam_feats_25811 = torch.stack(query_sam_feats_25811, dim=0)
         kshot_prior = torch.stack(kshot_prior, dim=0)
 
-        out = self.refiner(sam_logit=logits, text_prior=text_prior, sam_feats=query_sam_feats_25811, kshot_prior=kshot_prior, vlm_feats=query_feat_stages_vlm, edge=edge)
+        out = self.refiner(sam_logit=logits, text_prior=text_prior, sam_feats=query_sam_feats_25811, kshot_prior=kshot_prior, vlm_feats=query_feat_stages_vlm, edge=edge, x=x)
         return out
 
         # batch = 4

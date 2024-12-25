@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import einops
+from efficientnet_pytorch import EfficientNet
 
 
 class HybridFusion(nn.Module):
@@ -148,14 +149,65 @@ class Refiner(nn.Module):
         self.final_conv = nn.Conv2d(in_channels=inner_channel+2, out_channels=1, kernel_size=3, padding=1)
         self.init_weights()
 
-    def forward(self, sam_logit, text_prior,sam_feats, kshot_prior,vlm_feats, edge):
+        self.side_branch = EfficientNet.from_pretrained('efficientnet-b0')
+        for p in self.side_branch.parameters():
+            p.requires_grad = False
+        self.side_branch.eval()
+
+
+    def forward_EB0(self, x): 
+        intermediate = []
+        with torch.no_grad():
+            # Stem
+            x = self.side_branch._swish(self.side_branch._bn0(self.side_branch._conv_stem(x))) # 1/2 size
+            prev_x = x
+            # Blocks
+            for idx, block in enumerate(self.side_branch._blocks):
+                drop_connect_rate = self.side_branch._global_params.drop_connect_rate
+                if drop_connect_rate:
+                    drop_connect_rate *= float(idx) / len(self.side_branch._blocks)  # scale drop connect_rate
+                x = block(x, drop_connect_rate=drop_connect_rate)
+                if prev_x.size(2) > x.size(2):
+                    intermediate.append(prev_x)
+                elif idx == len(self.side_branch._blocks) - 1:
+                    intermediate.append(x)
+                prev_x = x
+                if len(intermediate)==4:
+                    break
+            # for item in intermediate:
+            #     print(item.shape)
+            # exit()
+            # torch.Size([2, 16, 256, 256])
+            # torch.Size([2, 24, 128, 128])
+            # torch.Size([2, 40, 64, 64])
+            # torch.Size([2, 112, 32, 32])
+
+            return intermediate
+
+
+
+
+
+
+
+
+
+
+    def forward(self, sam_logit, text_prior,sam_feats, kshot_prior,vlm_feats, edge,x):
+        sam_logit = torch.sigmoid(sam_logit)
         previous_feat,edge_feat = None, None
+        # side_feats = self.forward_EB0(x)
         for i in range(4):
+            # if i !=3:
+            #     previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[i], kshot_prior[i], vlm_feats[i], edge_feat, previous_feat)
+            # if i == 3:
+            #     edge_feat = self.edge_process(edge)
+            #     previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[i], kshot_prior[i], vlm_feats[i], edge_feat, previous_feat)
             if i !=3:
-                previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[i], kshot_prior[i], vlm_feats[i], edge_feat, previous_feat)
+                previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[3-i], kshot_prior[3-i], vlm_feats[3-i], edge_feat, previous_feat)
             if i == 3:
                 edge_feat = self.edge_process(edge)
-                previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[i], kshot_prior[i], vlm_feats[i], edge_feat, previous_feat)
+                previous_feat = getattr(self, f'refiner_{i}')(sam_logit, text_prior, sam_feats[3-i], kshot_prior[3-i], vlm_feats[3-i], edge_feat, previous_feat)
         
         sam_logit = F.interpolate(sam_logit, size=(previous_feat.shape[-2], previous_feat.shape[-1]), mode='bilinear', align_corners=False)
         text_prior = F.interpolate(text_prior, size=(previous_feat.shape[-2], previous_feat.shape[-1]), mode='bilinear', align_corners=False)
