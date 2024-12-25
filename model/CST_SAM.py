@@ -233,8 +233,8 @@ class CST_SAM(nn.Module):
         #     self.text_features[benchmark] = text_features
 
         
-        # self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
-        # self.freq_fusion_256 = FreqFusion(l_layer=4, channel=256)
+        self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
+        self.freq_fusion_256 = FreqFusion(l_layer=4, channel=256)
 
         self.set_train_mode()
 
@@ -246,9 +246,9 @@ class CST_SAM(nn.Module):
         self.cmp.train()
         # self.bst.train()
         # self.bst.domain_branch.eval()
-        # self.refiner.train()
-        # self.freq_fusion_256.train()
-        # self.freq_fusion_768.train()
+        self.refiner.train()
+        self.freq_fusion_256.train()
+        self.freq_fusion_768.train()
         
     def set_train_mode_refiner(self):
         self.vlm_backbone.eval()
@@ -872,8 +872,8 @@ class CST_SAM(nn.Module):
 
 
 
-        # support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"])
-        # support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"])
+        support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"])
+        support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"])
 
 
         # query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
