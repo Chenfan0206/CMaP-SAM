@@ -51,7 +51,7 @@ class DatasetDeepglobeV1(Dataset):
 
             for cat in self.categories:
                 print(cat, len(self.img_metadata_classwise[cat]))
-            exit()
+            # exit()
 
     def __len__(self):
         return self.num
