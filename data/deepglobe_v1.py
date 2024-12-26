@@ -44,6 +44,10 @@ class DatasetDeepglobeV1(Dataset):
         _json_path = "data/deepglobe_possible_bg_names.json"
         with open(_json_path, 'r') as f:
             self.fg_bg_classes = json.load(f)
+        
+        if self.split == 'ft':
+            self.img_metadata = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
+            self.num = len(self.img_metadata)
 
     def __len__(self):
         return self.num
