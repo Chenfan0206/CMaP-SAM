@@ -166,10 +166,16 @@ class DatasetDeepglobeV1(Dataset):
 
         query_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
         support_names = []
-        while True:  # keep sampling support set if query == support
-            support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
-            if query_name != support_name: support_names.append(support_name)
-            if len(support_names) == self.shot: break
+        if self.split != 'ft':
+            while True:  # keep sampling support set if query == support
+                support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
+                if query_name != support_name: support_names.append(support_name)
+                if len(support_names) == self.shot: break
+        else:
+            while True:  # keep sampling support set if query == support
+                support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
+                support_names.append(support_name)
+                if len(support_names) == self.shot: break
 
         return query_name, support_names, class_id
 

@@ -44,6 +44,10 @@ class DatasetLungV1(Dataset):
         _json_path = "data/lung_possible_bg_names.json"
         with open(_json_path, 'r') as f:
             self.fg_bg_classes = json.load(f)
+        
+        if self.split == 'ft':
+            self.img_metadata_classwise = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
+            self.num = len(self.img_metadata_classwise)
 
     def __len__(self):
         return self.num
@@ -172,11 +176,17 @@ class DatasetLungV1(Dataset):
 
         query_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
         support_names = []
-        while True:  # keep sampling support set if query == support
-            support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
-            if query_name != support_name: support_names.append(support_name)
-            if len(support_names) == self.shot: break
-
+        if self.split != 'ft':
+            while True:  # keep sampling support set if query == support
+                support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
+                if query_name != support_name: support_names.append(support_name)
+                if len(support_names) == self.shot: break
+        else:
+            while True:  # keep sampling support set if query == support
+                support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
+                support_names.append(support_name)
+                if len(support_names) == self.shot: break
+            
         return query_name, support_names, class_id
 
     def build_img_metadata(self):

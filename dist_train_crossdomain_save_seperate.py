@@ -151,6 +151,7 @@ if __name__ == '__main__':
     all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]
         
     if args.load != '':
+        Logger.info(f"Loading model from {args.load}")
         model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
 
 

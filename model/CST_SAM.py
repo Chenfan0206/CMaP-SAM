@@ -247,14 +247,19 @@ class CST_SAM(nn.Module):
         # self.bst.train()
         # self.bst.domain_branch.eval()
         self.refiner.train()
+        self.refiner.side_branch.eval()
         self.freq_fusion_256.train()
         self.freq_fusion_768.train()
         
-    def set_train_mode_refiner(self):
+    def set_train_mode_finetune(self):
         self.vlm_backbone.eval()
         self.sam_model.eval()
-        self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
+        # self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
         self.cmp.eval()
+        self.cmp.freq_fusion_256.train()
+        self.cmp.freq_fusion_768.train()
+        self.refiner.train()
+        self.refiner.side_branch.eval()
         # self.bst.eval()
         # self.bst.domain_branch.eval()
         # self.freq_fusion_256.eval()

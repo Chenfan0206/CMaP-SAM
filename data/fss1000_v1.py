@@ -54,6 +54,10 @@ class DatasetFSSV1(Dataset):
 
         self.transform = transform
 
+        if self.split == 'ft':
+            self.img_metadata = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
+            self.num = len(self.img_metadata)
+
     def __len__(self):
         # return len(self.img_metadata)
         return self.num
@@ -181,11 +185,17 @@ class DatasetFSSV1(Dataset):
             class_sample += 760
 
         support_names = []
-        while True:  # keep sampling support set if query == support
-            support_name = np.random.choice(range(1, 11), 1, replace=False)[0]
-            support_name = os.path.join(os.path.dirname(query_name), str(support_name)) + '.jpg'
-            if query_name != support_name: support_names.append(support_name)
-            if len(support_names) == self.shot: break
+        if self.split != 'ft':
+            while True:  # keep sampling support set if query == support
+                support_name = np.random.choice(range(1, 11), 1, replace=False)[0]
+                support_name = os.path.join(os.path.dirname(query_name), str(support_name)) + '.jpg'
+                if query_name != support_name: support_names.append(support_name)
+                if len(support_names) == self.shot: break
+        else:
+            while True:  # keep sampling support set if query == support
+                support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
+                support_names.append(support_name)
+                if len(support_names) == self.shot: break
 
         return query_name, support_names, class_sample
 
