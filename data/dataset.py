@@ -55,7 +55,7 @@ class FSSDataset:
         if strong_aug:
             print("using strong augmentation")
             cls.train_transform = A.Compose([
-                A.RandomResizedCrop(height=400, width=400, p=1.0),
+                A.RandomResizedCrop(height=480, width=480, p=1.0),
                 # A.RandomCrop(height=512, width=512, p=1.0),
                 A.HorizontalFlip(p=0.2),
                 A.VerticalFlip(p=0.2),
@@ -112,7 +112,7 @@ class FSSDataset:
         # shuffle = True
 
         nworker = nworker if split == 'trn' else 0
-        transform = cls.train_transform if split == 'trn' else cls.val_transform
+        transform = cls.train_transform if split in ['trn', 'ft'] else cls.val_transform
 
         dataset = cls.datasets[benchmark](
             cls.datapath,

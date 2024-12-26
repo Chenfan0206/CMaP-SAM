@@ -46,8 +46,12 @@ class DatasetDeepglobeV1(Dataset):
             self.fg_bg_classes = json.load(f)
         
         if self.split == 'ft':
-            self.img_metadata = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
-            self.num = len(self.img_metadata)
+            self.img_metadata_classwise = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
+            self.num = len(self.img_metadata_classwise)
+
+            for cat in self.categories:
+                print(cat, len(self.img_metadata_classwise[cat]))
+            exit()
 
     def __len__(self):
         return self.num
@@ -204,7 +208,7 @@ class DatasetDeepglobeV1(Dataset):
 
         for cat in self.categories:
             img_paths = sorted([path for path in glob.glob('%s/*' % os.path.join(self.base_path, cat, 'test', 'origin'))])
-            print(cat, len(img_paths))
+            # print(cat, len(img_paths))
             
             for img_path in img_paths:
                 if os.path.basename(img_path).split('.')[1] == 'jpg':

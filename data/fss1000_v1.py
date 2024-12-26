@@ -32,8 +32,14 @@ class DatasetFSSV1(Dataset):
 
         # Given predefined test split, load randomly generated training/val splits:
         # (reference regarding trn/val/test splits: https://github.com/HKUSTCV/FSS-1000/issues/7))
-        with open('./data/splits/fss/%s.txt' % split, 'r') as f:
-            self.categories = f.read().split('\n')[:-1]
+
+        if self.split == 'ft':
+            with open('./data/splits/fss/%s.txt' % 'test', 'r') as f:
+                self.categories = f.read().split('\n')[:-1]
+            # follow pervious, sample 1 image for each class on test set
+        else:
+            with open('./data/splits/fss/%s.txt' % split, 'r') as f:
+                self.categories = f.read().split('\n')[:-1]
         self.categories = sorted(self.categories)
 
 
@@ -55,8 +61,16 @@ class DatasetFSSV1(Dataset):
         self.transform = transform
 
         if self.split == 'ft':
-            self.img_metadata = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
+            new_metadata = []
+            for i in range(len(self.categories)):
+                this_class_idxs = [i + j*240 for j in range(10)]
+                new_metadata.append(self.img_metadata[random.choice(this_class_idxs)])
+            self.img_metadata = new_metadata
+            # for item in self.img_metadata:
+            #     print(item)
+            # exit()
             self.num = len(self.img_metadata)
+
 
     def __len__(self):
         # return len(self.img_metadata)
@@ -167,6 +181,14 @@ class DatasetFSSV1(Dataset):
 
 
         support_masks = [self.read_mask(name) for name in support_names]
+        for idx, (_img, _mask) in enumerate(zip(support_imgs, support_masks)):
+            _img_shape = _img.shape
+            _mask_shape = _mask.shape
+            if _img_shape[0] != _mask_shape[0] or _img_shape[1] != _mask_shape[1]:
+                print('support_img:', _img_shape, 'support_mask:', _mask_shape)
+                print(support_names[idx])
+                _mask = cv2.resize(_mask, (_img_shape[1], _img_shape[0]), interpolation=cv2.INTER_NEAREST)
+            support_masks[idx] = _mask
 
         return query_img, query_mask, support_imgs, support_masks
 
@@ -183,6 +205,8 @@ class DatasetFSSV1(Dataset):
             class_sample += 520
         elif self.split == 'test':
             class_sample += 760
+        elif self.split == 'ft':
+            class_sample += 760
 
         support_names = []
         if self.split != 'ft':
@@ -192,10 +216,13 @@ class DatasetFSSV1(Dataset):
                 if query_name != support_name: support_names.append(support_name)
                 if len(support_names) == self.shot: break
         else:
-            while True:  # keep sampling support set if query == support
-                support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
+            while True: 
+                # support_name = np.random.choice(range(1, 11), 1, replace=False)[0]
+                # support_name = os.path.join(os.path.dirname(query_name), str(support_name)) + '.jpg'
+                support_name = query_name
                 support_names.append(support_name)
                 if len(support_names) == self.shot: break
+
 
         return query_name, support_names, class_sample
 
@@ -205,6 +232,8 @@ class DatasetFSSV1(Dataset):
         elif self.split == 'val':
             class_ids = range(520, 760)
         elif self.split == 'test':
+            class_ids = range(760, 1000)
+        elif self.split == 'ft':
             class_ids = range(760, 1000)
         return class_ids
 

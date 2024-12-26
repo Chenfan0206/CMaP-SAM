@@ -82,7 +82,7 @@ if __name__ == '__main__':
     parser.add_argument('--epochs', type=int, default=100)
     parser.add_argument('--nworker', type=int, default=8)
     parser.add_argument('--seed', type=int, default=321)
-    parser.add_argument('--strong_aug', type=bool, default=False)
+    parser.add_argument('--strong_aug', default=False,action='store_true')
     parser.add_argument('--bce_weight', type=float, default=0.5)
 
     
@@ -231,6 +231,7 @@ if __name__ == '__main__':
     Evaluator.initialize(args)
 
     # Dataset initialization
+    print(f"strong_aug: {args.strong_aug}")
     FSSDataset.initialize(img_size=512, datapath=args.datapath, use_original_imgsize=False,preload=not args.debug,strong_aug=args.strong_aug)
     dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'ft')
     # dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
@@ -325,7 +326,7 @@ if __name__ == '__main__':
 
                 if accelerator.is_main_process:
                     # if idx % 500 == 0:
-                    if idx % 6 == 0:
+                    if idx % 60 == 0:
                         vis_dir = os.path.join(accelerator.project_dir, 'train_vis')
                         os.makedirs(vis_dir, exist_ok=True)
                         visualize(batch, pred_mask, vis_dir, epoch, idx)
@@ -349,7 +350,8 @@ if __name__ == '__main__':
                 #     ema_model.update()
                 # if global_step > args.val_interval//2:
                 #     ema_model.update()
-                if epoch > args.val_interval//2: # 因为一个epoch仅仅有num_class个step，所以需要等epoch>args.val_interval//2， val_interval =20, 对于lung来说，经历了10个image; 对于isic来说，经历了30个image; 对于deepglobe来说，经历了60个image; 对于fss1000来说，经历了??个image
+                # if epoch > args.val_interval//2: # 因为一个epoch仅仅有num_class个step，所以需要等epoch>args.val_interval//2， val_interval =20, 对于lung来说，经历了10个image; 对于isic来说，经历了30个image; 对于deepglobe来说，经历了60个image; 对于fss1000来说，经历了??个image
+                if (epoch > args.val_interval//2) or (global_step % 240) == 0:
                     ema_model.update()
                 # scheduler.step()
                 # if global_step >5:
@@ -366,7 +368,7 @@ if __name__ == '__main__':
             # if global_step % len(dataloader_trn) == 0 or global_step % args.val_interval == 0:
             # if global_step % args.val_interval == 0:
             # if (epoch+1) % args.val_interval == 0:
-            if global_step % (args.val_interval*len(dataloader_trn)) == 0:
+            if (global_step % (args.val_interval*len(dataloader_trn)) == 0) or (global_step % 480 == 0):
 
                 average_meter.write_result('Training' ,epoch)
                 trn_avg_loss = utils.mean(average_meter.loss_buf)
