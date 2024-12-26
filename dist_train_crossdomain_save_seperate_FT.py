@@ -325,7 +325,7 @@ if __name__ == '__main__':
 
                 if accelerator.is_main_process:
                     # if idx % 500 == 0:
-                    if idx % 2 == 0:
+                    if idx % 6 == 0:
                         vis_dir = os.path.join(accelerator.project_dir, 'train_vis')
                         os.makedirs(vis_dir, exist_ok=True)
                         visualize(batch, pred_mask, vis_dir, epoch, idx)
@@ -365,7 +365,8 @@ if __name__ == '__main__':
             
             # if global_step % len(dataloader_trn) == 0 or global_step % args.val_interval == 0:
             # if global_step % args.val_interval == 0:
-            if (epoch+1) % args.val_interval == 0:
+            # if (epoch+1) % args.val_interval == 0:
+            if global_step % (args.val_interval*len(dataloader_trn)) == 0:
 
                 average_meter.write_result('Training' ,epoch)
                 trn_avg_loss = utils.mean(average_meter.loss_buf)
