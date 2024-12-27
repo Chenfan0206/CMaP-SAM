@@ -284,10 +284,17 @@ class MLA(torch.nn.Module):
         sq_mask = mask == 1
 
         # attention
-        x = torch.nn.functional.scaled_dot_product_attention(
-            q_heads, k_heads, v_heads,
-            attn_mask=sq_mask
-        )
+        try:
+            x = torch.nn.functional.scaled_dot_product_attention(
+                q_heads, k_heads, v_heads,
+                attn_mask=sq_mask
+            )
+        except:
+            x = torch.nn.functional._scaled_dot_product_attention(
+                q_heads, k_heads, v_heads,
+                attn_mask=sq_mask
+            )
+
 
         x = x.transpose(1, 2).reshape(B, S, D)
 
