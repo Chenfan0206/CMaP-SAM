@@ -36,6 +36,8 @@ deepglobe_classes = ["urban land", "agriculture land", "rangeland", "forest land
 
 lung_classes = ["lung"]
 
+isic_classes = ["nevus", "seborrheic keratosis","melanoma"]
+
 
 
 def validate(accelerator,args, model, dataloader, training):
@@ -75,7 +77,7 @@ def validate(accelerator,args, model, dataloader, training):
             batch = utils.to_accelerator(batch, accelerator)
 
             # logit_mask= model(batch, training)
-            logit_masks= model(batch, training=True)
+            logit_masks= model(batch, training=True,benchmark=args.benchmark)
             logit_mask = ensemble_logits(logit_masks)
 
 
@@ -261,7 +263,7 @@ if __name__ == '__main__':
         # if os.path.basename(args.load).startswith('model'):
         # model.load_state_dict(torch.load(args.load), strict=False)
 
-        # model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
+        model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
 
         # if os.path.basename(args.load).startswith('ema'):
         #     ema_model = ExponentialMovingAverage(filter(lambda p: p.requires_grad, model.parameters()), decay=0.999)

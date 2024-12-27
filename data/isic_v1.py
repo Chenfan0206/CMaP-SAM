@@ -41,8 +41,14 @@ class DatasetISICV1(Dataset):
         with open(_json_path, 'r') as f:
             self.fg_bg_classes = json.load(f)
         if self.split == 'ft':
-            self.img_metadata_classwise = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
+            # self.img_metadata_classwise = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
+            # ramdon select one image for each class
+            for k in self.img_metadata_classwise.keys():
+                self.img_metadata_classwise[k] = [random.choice(self.img_metadata_classwise[k])]
             self.num = len(self.img_metadata_classwise)
+            for k, v in self.img_metadata_classwise.items():
+                print(k, v)
+            exit()
 
     def __len__(self):
         return self.num
@@ -217,10 +223,12 @@ if __name__ == '__main__':
     #         transforms.Normalize([0.48145466, 0.4578275, 0.40821073], [0.26862954, 0.26130258, 0.27577711]),
     #     ]
     # )
-    dataset = DatasetISICV1('Datasets_HSN', 0, transform, 'test', 1)
+    # dataset = DatasetISICV1('Datasets_HSN', 0, transform, 'test', 1)
+    dataset = DatasetISICV1('Datasets_HSN', 0, transform, 'ft', 1)
+
     print(len(dataset))
     # exit()
-    dataloader = torch.utils.data.DataLoader(dataset, batch_size=2, shuffle=True, num_workers=0)
+    dataloader = torch.utils.data.DataLoader(dataset, batch_size=1, shuffle=True, num_workers=0)
     for batch in dataloader:
 
         print(batch['query_img'].shape)
