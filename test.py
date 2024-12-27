@@ -38,6 +38,7 @@ lung_classes = ["lung"]
 
 isic_classes = ["nevus", "seborrheic keratosis","melanoma"]
 
+fss1000_classes = [None] # 1000 classes, 不会用这个来可视化
 
 
 def validate(accelerator,args, model, dataloader, training):
@@ -77,7 +78,7 @@ def validate(accelerator,args, model, dataloader, training):
             batch = utils.to_accelerator(batch, accelerator)
 
             # logit_mask= model(batch, training)
-            logit_masks= model(batch, training=True,benchmark=args.benchmark)
+            logit_masks= model(batch, training=False,benchmark=args.benchmark)
             logit_mask = ensemble_logits(logit_masks)
 
 

@@ -41,10 +41,10 @@ class DatasetISICV1(Dataset):
         with open(_json_path, 'r') as f:
             self.fg_bg_classes = json.load(f)
         if self.split == 'ft':
-            # self.img_metadata_classwise = {k: [v[0]] for k, v in self.img_metadata_classwise.items()}
-            # ramdon select one image for each class
-            for k in self.img_metadata_classwise.keys():
-                self.img_metadata_classwise[k] = [random.choice(self.img_metadata_classwise[k])]
+            self.img_metadata_classwise = {k: [v[4]] for k, v in self.img_metadata_classwise.items()}
+            # # ramdon select one image for each class
+            # for k in self.img_metadata_classwise.keys():
+            #     self.img_metadata_classwise[k] = [random.choice(self.img_metadata_classwise[k])]
             self.num = len(self.img_metadata_classwise)
             for k, v in self.img_metadata_classwise.items():
                 print(k, v)

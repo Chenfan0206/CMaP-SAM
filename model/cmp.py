@@ -4,6 +4,7 @@ import torch.nn.functional as F
 import numpy as np
 import cv2
 import einops
+from .mla import MLA
 
 # sm shape N_t
 def similarity_map_to_points(sm, shape, t=0.8, down_sample=2):
@@ -82,69 +83,6 @@ class MLP(nn.Module):
         return x
 
 
-
-class HybridFusion(nn.Module):
-    def __init__(self, channels=256):
-        super().__init__()
-        
-        self.temporal_conv = nn.Sequential(
-            nn.Conv3d(channels, channels, kernel_size=(3,1,1), padding=(1,0,0),groups=channels),
-            # nn.LayerNorm(channels),
-            nn.SiLU(),
-            nn.Conv3d(channels, channels, kernel_size=(1,1,1), padding=(0,0,0))
-            )
-        
-        # 空间处理
-        # self.spatial_conv = nn.Conv2d(channels, channels, kernel_size=3, padding=1)
-        self.spatial_conv = nn.Sequential(
-            nn.Conv2d(channels, channels, kernel_size=3, padding=1,groups=channels),
-            nn.SiLU(),
-            nn.Conv2d(channels, channels, kernel_size=1, padding=0)
-            )
-
-
-        # 通道注意力 - 修改为使用Linear层
-        self.channel_att = nn.Sequential(
-            nn.AdaptiveAvgPool3d((1,1,1)),
-            nn.Flatten(),  # 展平
-            nn.Linear(channels, channels//4),
-            nn.SiLU(),
-            nn.Linear(channels//4, channels),
-            nn.Sigmoid()
-        )
-
-        self.channel_reduce = nn.Sequential(
-            nn.Linear(channels, channels//8),
-            nn.SiLU(),
-            nn.Linear(channels//8, 1),
-        )
-        
-
-    def forward(self, x):
-        # x: [B, L, C, H, W]
-        B, L, C, H, W = x.shape
-        x = x.permute(0, 2, 1, 3, 4)  # [B, C, L, H, W]
-        
-        # 时序特征
-        temp_feat = self.temporal_conv(x)
-
-        tmp = torch.mean(temp_feat, dim=[3, 4], keepdim=False)
-        tmp_norm = F.normalize(tmp, p=2, dim=1)
-        sim = torch.einsum('b c x, b c y -> b x y', tmp_norm, tmp_norm)
-        tmp = torch.einsum('b l x, b c x -> b l c', torch.softmax(sim, dim=-1), tmp)
-        tmp = self.channel_reduce(tmp).view(B,L)
-        tmp = F.softmax(tmp, dim=1).view(B,1,L,1,1)
-        temp_feat = temp_feat * tmp+temp_feat
-
-        # 通道注意力
-        chan_att = self.channel_att(x)  # [B, C]
-        chan_att = chan_att.view(B, C, 1, 1, 1)  # 调整形状以便广播
-        temp_feat = temp_feat * chan_att
-        
-        out = torch.mean(temp_feat, dim=2)  # [B, C, H, W]
-        out = self.spatial_conv(out)
-        
-        return out
 
 
 class MultiHeadCrossAttention(nn.Module):
@@ -489,7 +427,10 @@ class CMP_module(nn.Module):
             # self.fg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
             # self.bg_self_attn = nn.MultiheadAttention(embed_dim=self.token_dim, num_heads=8, dropout=0.1,batch_first=True,is_mqa=True)
             raise NotImplementedError 
-            
+    
+        elif args.attention_type == 'MLA':
+            self.fg_self_attn = MLA(d_model=sam_dim, n_heads=8)
+            # self.bg_self_attn = MLA(d_model=self.token_dim, n_heads=8)
 
 
         # self.fg_proto_reducer = nn.Sequential(
@@ -704,7 +645,10 @@ class CMP_module(nn.Module):
 
        
         # _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
-        _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0]
+        if self.args.attention_type == 'MLA':
+            _fg = self.fg_self_attn(_fg)[0]
+        else:
+            _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
         fg_len = _fg.shape[1]
         _fg = _fg[:, 0]
 
@@ -714,7 +658,10 @@ class CMP_module(nn.Module):
         _bg = torch.cat([self.bg_token.expand(bs, -1, -1),support_proto_bg_SAM, query_pseudo_bg_prototype_SAM,bg_proto, self.bg_learnable_token.expand(bs, -1, -1)], dim=1)
         # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
         # _bg = self.bg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
-        _bg = self.fg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
+        if self.args.attention_type == 'MLA':   
+            _bg = self.fg_self_attn(_bg)[0]
+        else:
+            _bg = self.fg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
 
         bg_len = _bg.shape[1]
         _bg = _bg[:, 0]
