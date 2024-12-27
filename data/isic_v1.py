@@ -48,7 +48,7 @@ class DatasetISICV1(Dataset):
             self.num = len(self.img_metadata_classwise)
             for k, v in self.img_metadata_classwise.items():
                 print(k, v)
-            exit()
+            # exit()
 
     def __len__(self):
         return self.num
