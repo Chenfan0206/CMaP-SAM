@@ -648,7 +648,7 @@ class CMP_module(nn.Module):
         if self.args.attention_type == 'MLA':
             _fg = self.fg_self_attn(_fg)[0]
         else:
-            _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0][:, 0]
+            _fg = self.fg_self_attn(_fg,_fg,_fg,need_weights=False)[0]
         fg_len = _fg.shape[1]
         _fg = _fg[:, 0]
 
@@ -661,7 +661,7 @@ class CMP_module(nn.Module):
         if self.args.attention_type == 'MLA':   
             _bg = self.fg_self_attn(_bg)[0]
         else:
-            _bg = self.fg_self_attn(_bg,_bg,_bg,need_weights=False)[0][:, 0]
+            _bg = self.fg_self_attn(_bg,_bg,_bg,need_weights=False)[0]
 
         bg_len = _bg.shape[1]
         _bg = _bg[:, 0]
