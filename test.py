@@ -122,7 +122,17 @@ def validate(accelerator,args, model, dataloader, training):
         Logger.info(msg='class_id: %d, iou: %f' %
                     (i, np.mean(iou_per_class[i])))
 
-    class_names = coco_classes if args.benchmark=="coco" else voc_classes
+    # class_names = coco_classes if args.benchmark=="coco" else voc_classes
+    if args.benchmark == "pascal":
+        class_names = voc_classes
+    elif args.benchmark == "coco":
+        class_names = coco_classes
+    elif args.benchmark == "isic":
+        class_names = isic_classes
+    elif args.benchmark == "deepglobe":
+        class_names = deepglobe_classes
+    elif args.benchmark == "lung":
+        class_names = lung_classes
     
     
     iou_lists = []
@@ -130,6 +140,10 @@ def validate(accelerator,args, model, dataloader, training):
     # for i in range(class_per_fold*fold, class_per_fold*(fold+1)):
     
     if args.benchmark=="pascal":
+        for i in dataloader.dataset.class_ids:
+            iou_lists.append(iou_per_class[i])
+            labels.append("{}:{} IoU:{:.1f}".format(i, class_names[i],np.mean(iou_per_class[i])))
+    else:
         for i in dataloader.dataset.class_ids:
             iou_lists.append(iou_per_class[i])
             labels.append("{}:{} IoU:{:.1f}".format(i, class_names[i],np.mean(iou_per_class[i])))
@@ -150,13 +164,16 @@ def validate(accelerator,args, model, dataloader, training):
 
     if args.benchmark=="coco":
         plt.figure(figsize=(10, 8))
-    if args.benchmark=="pascal":
+    else:
         plt.figure(figsize=(5, 4))
 
     plt.figure(figsize=(5, 4))
     plt.hist(iou_lists, bins, label=labels)
     plt.legend(loc='upper left')
-    plt.title('Fold:{} mIoU:{:.1f}'.format(args.fold,miou))
+    if args.benchmark in ["pascal","coco"]:
+        plt.title('Fold:{} mIoU:{:.1f}'.format(args.fold,miou))
+    else:
+        plt.title('mIoU:{:.1f}'.format(miou))
     plt.xlabel('IoU (%)')
     plt.ylabel('Count Number')
     # plt.show()
