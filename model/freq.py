@@ -239,7 +239,78 @@ class FreqFusion(nn.Module):
         support_list = [torch.fft.ifft2(torch.fft.ifftshift(support_fren_list[i])).real for i in range(self.l_layer)]
 
         return support_list, query_list
+
+
+
+class FreqFusion_v2(nn.Module):
+    # 输入是两个list：分别是support_list 和query_list的特征，support是k-shot的，query只有一个
+    # support_list: List[torch.Tensor]  长度为 l_layer   每一个tensor的shape是: [batch_size, k_shot, 768, 64, 64]
+    # query_list: List[torch.Tensor]    长度为 l_layer   每一个tensor的shape是 [batch_size, 1,  768, 64, 64]， 
+    
+    # 这个FreqFusion类的作用是计算support和query的特征在频域中的幅值和相位（FFT）.然后使用SwishGLU_c的方式对support和query的特征进行融合，分别以对方作为条件，最后返回融合后的特征(Ifft), 对于support_list中的每个tensor，使用query_list中的每个tensor作为条件，进行融合，最后返回融合后的特征(Ifft). 对于query_list中的每个tensor，使用support_list中的每个tensor作为条件，进行融合，最后返回融合后的特征(Ifft).
+    def __init__(self, l_layer=4,channel=1):
+        super(FreqFusion_v2, self).__init__()
+
+        # 有多少个l_layer, 就有多少个SwishGLU_c
+        self.l_layer = l_layer
         
+
+        # self.swish_glu_amp_list = nn.ModuleList([SwishGLU_amp(channel, channel) for _ in range(l_layer)])
+        self.swish_glu_amp_list = nn.ModuleList([SpatialNorm(channel, channel) for _ in range(l_layer)])
+
+        # self.swish_glu_phase_list = nn.ModuleList([SwishGLU_phase(channel, channel) for _ in range(l_layer)])
+        
+
+
+    def forward(self, support_list, query_list):
+
+        # support_list: List[torch.Tensor]  长度为 l_layer   每一个tensor的shape是: [batch_size, k_shot, 768, 64, 64]
+        # query_list: List[torch.Tensor]    长度为 l_layer   每一个tensor的shape是 [batch_size, 1,  768, 64, 64]，
+
+        # 计算support_list和query_list的特征在频域中的幅值和相位（FFT）.
+        support_list_fft = [torch.fft.fftshift(torch.fft.fftn(_tensor.contiguous(), dim=(-2, -1))) for _tensor in support_list]
+        query_list_fft = [torch.fft.fftshift(torch.fft.fftn(_tensor.contiguous(), dim=(-2, -1))) for _tensor in query_list]
+
+        support_list_amp = [torch.abs(_tensor) for _tensor in support_list_fft]
+        query_list_amp = [torch.abs(_tensor) for _tensor in query_list_fft]
+        support_list_phase = [torch.angle(_tensor) for _tensor in support_list_fft]
+        query_list_phase = [torch.angle(_tensor) for _tensor in query_list_fft]
+
+
+        # 对于support 的 amp 和 phase 分别使用query_list的amp和phase作为条件，进行融合，最后返回融合后的特征(Ifft).
+        amp_fusion = [self.swish_glu_amp_list[_i](query_list_amp[_i],support_list_amp[_i]) for _i in range(self.l_layer)]
+        # phase_fusion = [self.swish_glu_phase_list[_i](query_list_phase[_i],support_list_phase[_i]) for _i in range(self.l_layer)]
+
+        # for item in amp_fusion:
+        #     query_amp, support_amp = item
+        #     print(query_amp.shape,query_amp.min(),query_amp.max())
+        #     print(support_amp.shape,support_amp.min(),support_amp.max())
+        # # exit()
+        # print('phase')
+        # for item in phase_fusion:
+        #     query_phase, support_phase = item
+        #     print(query_phase.shape,query_phase.min(),query_phase.max())
+        #     print(support_phase.shape,support_phase.min(),support_phase.max())
+        # exit()
+
+        support_list_amp, query_list_amp = [item[1] for item in amp_fusion], [item[0] for item in amp_fusion]
+        # support_list_phase, query_list_phase = [item[1] for item in phase_fusion], [item[0] for item in phase_fusion]
+
+        query_fren_list = [torch.polar(query_list_amp[i], query_list_phase[i]) for i in range(self.l_layer)]
+        query_list = [torch.fft.ifft2(torch.fft.ifftshift(query_fren_list[i])).real for i in range(self.l_layer)]
+
+
+        # support_fren_list = [torch.polar(support_list_amp[i], support_list_phase[i]) for i in range(self.l_layer)]
+        # support_list = [torch.fft.ifft2(torch.fft.ifftshift(support_fren_list[i])).real for i in range(self.l_layer)]
+
+        # return support_list, query_list
+        return query_list
+    
+
+
+
+
+
 if __name__ == '__main__':
     _len = 4
     support_list = [torch.randn(2, 5, 768, 64, 64) for _ in range(_len)]

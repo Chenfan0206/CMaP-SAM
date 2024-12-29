@@ -25,7 +25,11 @@ class DatasetPASCAL_All(Dataset):
         self.nfolds = 4
         self.nclass = 20
         self.benchmark = 'pascal'
-        self.shot = shot
+        # self.shot = shot
+        if shot == 'random':
+            self.shot = 5
+        else:
+            self.shot = shot
         self.use_original_imgsize = use_original_imgsize
 
         self.img_path = os.path.join(datapath, 'VOC2012/JPEGImages/')
@@ -286,14 +290,15 @@ class DatasetPASCAL_All(Dataset):
         # query_name, support_names, class_sample = self.sample_episode(idx)
 
         if self.split == 'trn':
-            support_query_same = False
-            import random
-            if random.random() <0.9:
-                query_name, support_names, class_sample = self.sample_episode(idx)
-            else: # 训练的时候，有10%的概率，让query和support是同一个样本， 实现自我监督
-                query_name, support_names, class_sample = self.sample_episode(idx)
-                support_names = [query_name for item in support_names]
-                support_query_same = True
+            # support_query_same = False
+            # import random
+            # if random.random() <0.9:
+            #     query_name, support_names, class_sample = self.sample_episode(idx)
+            # else: # 训练的时候，有10%的概率，让query和support是同一个样本， 实现自我监督
+            #     query_name, support_names, class_sample = self.sample_episode(idx)
+            #     support_names = [query_name for item in support_names]
+            #     support_query_same = True
+            query_name, support_names, class_sample = self.sample_episode_random_shot(idx)
         else: # val的时候，query和support是不同的样本
             query_name, support_names, class_sample = self.sample_episode(idx)
 
@@ -517,6 +522,30 @@ class DatasetPASCAL_All(Dataset):
                 break
 
         return query_name, support_names, class_sample
+
+
+    def sample_episode_random_shot(self, idx):
+        query_name, class_sample = self.img_metadata[idx]
+
+        support_names = []
+        # train_real_shot = random.randint(1,5)
+        train_real_shot = np.random.choice([1,2,3,4,5],p=[0.35,0.1,0.1,0.1,0.35])
+        while True:  # keep sampling support set if query == support
+            support_name = np.random.choice(
+                self.img_metadata_classwise[class_sample], 1, replace=False
+            )[0]
+            # if query_name != support_name:
+            support_names.append(support_name)
+            if len(support_names) == train_real_shot:
+                break
+
+        # ## 填充到指定shot
+        # if len(support_names) < self.shot:
+        #     repeat_support_name = random.choices(support_names,k=self.shot - len(support_names))
+        #     support_names.extend(repeat_support_name)
+
+        return query_name, support_names, class_sample
+
 
     def build_class_ids(self):
         nclass_trn = self.nclass // self.nfolds

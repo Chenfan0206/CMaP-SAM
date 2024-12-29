@@ -122,7 +122,9 @@ class ImageEncoderViT(nn.Module):
 
         out_1 = []
         _len = len(self.blocks)
-        out_indices_1 = [_len//4-1, _len//2-1, _len*3//4-1, _len-1]
+        # out_indices_1 = [_len//4-1, _len//2-1, _len*3//4-1, _len-1]
+        out_indices_1 = [_len-1]
+
 
         out_2 = []
         out_indices_2 = [1, 2, 3, 4]

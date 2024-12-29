@@ -65,13 +65,12 @@ def visualize(batch, pred_mask, vis_dir, epoch,batch_idx):
 
 
 
-
 if __name__ == '__main__':
 
     # Arguments parsing
     parser = argparse.ArgumentParser(description='CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation')
     parser.add_argument('--datapath', type=str, default='./Datasets_HSN')
-    parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'fss','pascal_all','isic','lung','deepglobe'])
+    parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'pascal_all'])
     parser.add_argument('--fold', type=int, default=0, choices=[0, 1, 2, 3])
     # parser.add_argument('--condition', type=str, default='scribble', choices=['point', 'scribble', 'box', 'mask'])
 
@@ -83,7 +82,7 @@ if __name__ == '__main__':
     parser.add_argument('--epochs', type=int, default=100)
     parser.add_argument('--nworker', type=int, default=8)
     parser.add_argument('--seed', type=int, default=321)
-    parser.add_argument('--strong_aug', type=bool, default=False)
+    parser.add_argument('--strong_aug', default=False,action='store_true')
     parser.add_argument('--bce_weight', type=float, default=0.5)
 
     
@@ -93,7 +92,7 @@ if __name__ == '__main__':
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
     parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
-    parser.add_argument('--attention_type', type=str, default="GQA",choices=["MHA","GQA"])
+    parser.add_argument('--attention_type', type=str, default="GQA",choices=["MHA","GQA","MLA"])
 
     parser.add_argument("--max_grad_norm", default=1.0, type=float, help="Max gradient norm.")
 
@@ -164,51 +163,48 @@ if __name__ == '__main__':
     ema_model = ExponentialMovingAverage(filter(lambda p: p.requires_grad, model.parameters()), decay=0.999)
 
 
-    cmp_trainable_num = 0
-    bst_trainable_num = 0
-    bst_fixed_num = 0
-    sam_trainable_num = 0
-    refiner_trainable_num = 0
-    sam_fixed_num = 0
-    vlm_fixed_num = 0
-    
-    freq_trainable_num = 0
+    cmp_trainable_num, cmp_fixed_num = 0, 0
+    sam_trainable_num, sam_fixed_num = 0, 0
+    refiner_trainable_num, refiner_fixed_num = 0, 0
+    vlm_trainable_num, vlm_fixed_num = 0, 0
+    freq_trainable_num, freq_fixed_num = 0, 0
+
+    items = ['cmp', 'sam', 'refiner', 'vlm', 'freq']
+
     for name, p in model.named_parameters():
         n_param = model.state_dict()[name].view(-1).size(0)
         # print(name, n_param)
         if p.requires_grad:
-            if name.startswith('cmp'):
-                cmp_trainable_num += n_param
-                # print(name, n_param)
-                Logger.info("{}_____{}".format(name, n_param))
-            if name.startswith('bst'):
-                bst_trainable_num += n_param
-            if name.startswith('sam'):
-                sam_trainable_num += n_param
-                # print(name, n_param)
-                Logger.info("{}_____{}".format(name, n_param))
-            if name.startswith('refiner'):
-                refiner_trainable_num += n_param
-            if name.startswith('freq'):
-                freq_trainable_num += n_param
-                # print(name, n_param)
+            for item in items:
+                if name.startswith(item):
+                    # Fix illegal augmented assignment
+                    if item == 'cmp':
+                        cmp_trainable_num += n_param
+                    elif item == 'sam':
+                        sam_trainable_num += n_param
+                    elif item == 'refiner':
+                        refiner_trainable_num += n_param
+                    elif item == 'vlm':
+                        vlm_trainable_num += n_param
+                    elif item == 'freq':
+                        freq_trainable_num += n_param
+                    Logger.info("{}_____{}".format(name, n_param))
         else:
-            if name.startswith('sam'):
-                sam_fixed_num += n_param
-            if name.startswith('vlm'):
-                vlm_fixed_num += n_param
-            if name.startswith('bst'):
-                bst_fixed_num += n_param
+            for item in items:
+                if name.startswith(item):
+                    # Fix illegal augmented assignment
+                    if item == 'cmp':
+                        cmp_fixed_num += n_param
+                    elif item == 'sam':
+                        sam_fixed_num += n_param
+                    elif item == 'refiner':
+                        refiner_fixed_num += n_param
+                    elif item == 'vlm':
+                        vlm_fixed_num += n_param
+                    elif item == 'freq':
+                        freq_fixed_num += n_param
+                    Logger.info("{}_____{}".format(name, n_param))
 
-        # if name.startswith('sam') and p.requires_grad:
-        #     print(name, p.size())
-        # if name.startswith('vlm') and p.requires_grad:
-        #     print(name, p.size())
-        # if name.startswith('cmp') and not p.requires_grad:
-        #     print(name, p.size())
-        # if name.startswith('bst') and not p.requires_grad:
-        #     print(name, p.size())
-        
     # exit()
     if accelerator.is_main_process:
         Logger.info('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
@@ -217,11 +213,13 @@ if __name__ == '__main__':
         Logger.info("-----------"*5)
         Logger.info("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
         Logger.info("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
-        Logger.info("bst_fixed_num: {} M".format(bst_fixed_num/1e6))
+        Logger.info("cmp_fixed_num: {} M".format(cmp_fixed_num/1e6))
+        Logger.info("refiner_fixed_num: {} M".format(refiner_fixed_num/1e6))
+        Logger.info("freq_fixed_num: {} M".format(freq_fixed_num/1e6))
         Logger.info("-----------"*5)
         Logger.info("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
+        Logger.info("vlm_trainable_num: {} M".format(vlm_trainable_num/1e6))
         Logger.info('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
-        Logger.info('bst_trainable_num: {} M'.format(bst_trainable_num/1e6))
         Logger.info('refiner_trainable_num: {} M'.format(refiner_trainable_num/1e6))
         Logger.info('freq_trainable_num: {} M'.format(freq_trainable_num/1e6))
         Logger.info("-----------"*5)
@@ -232,8 +230,10 @@ if __name__ == '__main__':
     Evaluator.initialize(args)
 
     # Dataset initialization
+    print(f"strong_aug: {args.strong_aug}")
     FSSDataset.initialize(img_size=512, datapath=args.datapath, use_original_imgsize=False,preload=not args.debug,strong_aug=args.strong_aug)
-    dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'trn')
+    # dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'trn')
+    dataloader_trn = FSSDataset.build_dataloader(benchmark=args.benchmark, bsz=args.train_bs, nworker=args.nworker, fold=args.fold, split='trn',shot="random")
     # dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 
     # if args.benchmark == 'pascal_all':
@@ -320,7 +320,6 @@ if __name__ == '__main__':
                 # for weight, logit_mask in zip(weights, logit_masks):
                 #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
                 loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                
                 
                 optimizer.zero_grad()
                 accelerator.backward(loss)

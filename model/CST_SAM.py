@@ -26,7 +26,7 @@ from typing import Dict, Tuple, List
 import hashlib
 
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
-from .freq import FreqFusion
+from .freq import FreqFusion, FreqFusion_v2
 
 def unnorm(img,mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711]):
     device = img.device
@@ -233,8 +233,9 @@ class CST_SAM(nn.Module):
         #     self.text_features[benchmark] = text_features
 
         
-        self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
-        self.freq_fusion_256 = FreqFusion(l_layer=4, channel=256)
+        # self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
+        self.freq_fusion_768 = FreqFusion_v2(l_layer=4, channel=768)
+        self.freq_fusion_256 = FreqFusion(l_layer=1, channel=256)
 
         self.set_train_mode()
 
@@ -618,7 +619,8 @@ class CST_SAM(nn.Module):
             support_masks = F.interpolate(support_masks, size=support_feats[0].shape[-2:], mode='bilinear', align_corners=False)
             support_feats = [item * support_masks.unsqueeze(2) for item in support_feats]
         if support_feats[0].shape[2] == 768:
-            support_feats, query_feats = self.freq_fusion_768(support_feats, query_feats)
+            # support_feats, query_feats = self.freq_fusion_768(support_feats, query_feats)
+            query_feats = self.freq_fusion_768(support_feats, query_feats)
         else:
             support_feats, query_feats = self.freq_fusion_256(support_feats, query_feats)
         
@@ -642,7 +644,7 @@ class CST_SAM(nn.Module):
             Transformed features of shape [b, n, c, h, w]
         """
         side = int(x.shape[1] ** 0.5)
-        x = einops.rearrange(x[:,1:], 'b (h w) c -> b c h w', b=bs, h=side) 
+        x = einops.rearrange(x[:,1:], 'b (h w) c -> b c h w', h=side) 
         # x = torch.nn.functional.interpolate(x, size=img_size, mode='bilinear', align_corners=False)
         x = einops.rearrange(x, '(b n) c h w -> b n c h w', b=bs)
         return x

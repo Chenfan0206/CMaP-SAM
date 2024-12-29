@@ -326,7 +326,7 @@ if __name__ == '__main__':
 
                 if accelerator.is_main_process:
                     # if idx % 500 == 0:
-                    if idx % 60 == 0:
+                    if idx % 100 == 0:
                         vis_dir = os.path.join(accelerator.project_dir, 'train_vis')
                         os.makedirs(vis_dir, exist_ok=True)
                         visualize(batch, pred_mask, vis_dir, epoch, idx)
@@ -338,8 +338,6 @@ if __name__ == '__main__':
                 # for weight, logit_mask in zip(weights, logit_masks):
                 #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
                 loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
-                # print(f"loss: {loss}")
-                # exit()
                 
                 optimizer.zero_grad()
                 accelerator.backward(loss)

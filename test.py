@@ -226,14 +226,14 @@ if __name__ == '__main__':
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
     parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
-    parser.add_argument('--attention_type', type=str, default="MHA",choices=["MHA","GQA"])
+    parser.add_argument('--attention_type', type=str, default="GQA",choices=["MHA","GQA","MLA"])
 
     parser.add_argument("--max_grad_norm", default=1.0, type=float, help="Max gradient norm.")
 
     parser.add_argument('--debug', action='store_true') # 训练时是否开启debug模式，用来检查整个流程是否正常
     parser.add_argument('--load', default=None)
     parser.add_argument('--checkpoints_total_limit', type=int, default=3) # 保存的模型数量限制
-    parser.add_argument('--extra_log_name', type=str, default='') # 梯度累积步数
+    parser.add_argument('--extra_log_name', type=str, default='') 
 
     
     args = parser.parse_args()
