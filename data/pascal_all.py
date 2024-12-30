@@ -27,7 +27,7 @@ class DatasetPASCAL_All(Dataset):
         self.benchmark = 'pascal'
         # self.shot = shot
         if shot == 'random':
-            self.shot = 5
+            self.shot = 3
         else:
             self.shot = shot
         self.use_original_imgsize = use_original_imgsize
@@ -529,7 +529,7 @@ class DatasetPASCAL_All(Dataset):
 
         support_names = []
         # train_real_shot = random.randint(1,5)
-        train_real_shot = np.random.choice([1,2,3,4,5],p=[0.35,0.1,0.1,0.1,0.35])
+        train_real_shot = np.random.choice([1,2,3],p=[0.4,0.3,0.3])
         while True:  # keep sampling support set if query == support
             support_name = np.random.choice(
                 self.img_metadata_classwise[class_sample], 1, replace=False
@@ -540,9 +540,9 @@ class DatasetPASCAL_All(Dataset):
                 break
 
         # ## 填充到指定shot
-        # if len(support_names) < self.shot:
-        #     repeat_support_name = random.choices(support_names,k=self.shot - len(support_names))
-        #     support_names.extend(repeat_support_name)
+        if len(support_names) < self.shot:
+            repeat_support_name = random.choices(support_names,k=self.shot - len(support_names))
+            support_names.extend(repeat_support_name)
 
         return query_name, support_names, class_sample
 

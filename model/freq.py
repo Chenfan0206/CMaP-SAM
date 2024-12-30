@@ -4,6 +4,87 @@ import torch.nn.functional as F
 import einops
 
 
+
+
+class MemoryLayer(nn.Module):
+    def __init__(self,num_memory_slots, embed_dim):
+        super().__init__()
+
+        self.register_buffer('mean', torch.randn(num_memory_slots, embed_dim))
+        self.register_buffer('variance', torch.ones(num_memory_slots, embed_dim))
+    
+    def forward(self, x, is_training=True):
+        # if is_training:
+        #     self.update_memory(x)
+        #     x= self.source_enhance(x)
+        # else:
+        #     x = self.target_enhance(x)
+        # return x
+
+        if is_training:
+            self.update_memory(x)
+        x = self.target_enhance(x)
+        return x
+
+
+    def update_memory(self,x):
+        # x: B C H W
+        mean = x.mean(dim=(2,3)) # B C
+        variance = x.var(dim=(2,3)) # B C
+        
+
+        sim_mean_meta = torch.nn.functional.cosine_similarity(mean[:, None, :], self.mean[None, :, :], dim=-1)
+        sim_mean_meta = sim_mean_meta /sim_mean_meta.sum(dim=0, keepdim=True)
+
+        sim_variance_meta = torch.nn.functional.cosine_similarity(variance[:, None, :], self.variance[None, :, :], dim=-1)
+        sim_variance_meta = sim_variance_meta /sim_variance_meta.sum(dim=0, keepdim=True)
+        _lambda = 0.9
+
+        ## update memory bank
+        self.mean = _lambda * self.mean + (1 - _lambda) *sim_mean_meta.T @ mean
+        self.variance = _lambda * self.variance + (1 - _lambda) *sim_variance_meta.T @ variance
+
+    # def source_enhance(self,x):
+    #     ## update 
+    #     x_mean = x.mean(dim=(2,3))
+    #     x_variance = x.var(dim=(2,3))
+    #     x_norm = (x - x_mean[:,:, None, None]) / (x_variance[:,:, None, None] + 1e-5)
+
+    #     _alpha = 0.1
+    #     sim_mean_meta = torch.nn.functional.cosine_similarity(x_mean[:, None, :], self.mean[None, :, :], dim=-1)
+    #     lowest_meta_mean_id = torch.argmin(sim_mean_meta, dim=-1)
+    #     mix_mean = _alpha * x_mean + (1 - _alpha) * self.mean[lowest_meta_mean_id]
+
+    #     sim_variance_meta = torch.nn.functional.cosine_similarity(x_variance[:, None, :], self.variance[None, :, :], dim=-1)
+    #     lowest_meta_variance_id = torch.argmin(sim_variance_meta, dim=-1)
+    #     mix_variance = _alpha * x_variance + (1 - _alpha) * self.variance[lowest_meta_variance_id]
+
+    #     x = x_norm * mix_variance[:,:, None, None] + mix_mean[:,:, None, None]
+
+    #     return x
+    
+    def target_enhance(self,x):
+        x_mean = x.mean(dim=(1,2))
+        x_variance = x.var(dim=(1,2))
+        x_norm = (x - x_mean[:,:, None, None]) / (x_variance[:,:, None, None] + 1e-5)
+
+        _alpha = 0.1
+        sim_mean_meta = torch.nn.functional.cosine_similarity(x_mean[:, None, :], self.mean[None, :, :], dim=-1)
+        highest_meta_mean_id = torch.argmax(sim_mean_meta, dim=-1)
+        mix_mean = _alpha * x_mean + (1 - _alpha) * self.mean[highest_meta_mean_id]
+
+        sim_variance_meta = torch.nn.functional.cosine_similarity(x_variance[:, None, :], self.variance[None, :, :], dim=-1)
+        highest_meta_variance_id = torch.argmax(sim_variance_meta, dim=-1)
+        mix_variance = _alpha * x_variance + (1 - _alpha) * self.variance[highest_meta_variance_id]
+
+        x = x_norm * mix_variance[:,: None, None] + mix_mean[:,:, None, None]
+
+        return x
+
+
+
+
+
 class SpatialNorm(nn.Module):
     """
     Spatially conditioned normalization as defined in https://arxiv.org/abs/2209.09002
@@ -41,6 +122,8 @@ class SpatialNorm(nn.Module):
 
         self.x_weight = nn.Parameter(torch.zeros(x_channel))
         self.c_weight = nn.Parameter(torch.zeros(c_channel))
+
+        # self.memory_layer = MemoryLayer(num_memory_slots=10, embed_dim=x_channel)
 
 
     def forward(self, x, c):
