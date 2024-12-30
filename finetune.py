@@ -271,14 +271,14 @@ if __name__ == '__main__':
 
     # dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 
-    # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max= args.epochs * len(dataloader_trn))
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max= args.epochs * len(dataloader_trn))
 
 
     # model, ema_model,  optimizer, dataloader_trn, dataloader_val, scheduler = accelerator.prepare(model,ema_model, optimizer, dataloader_trn, dataloader_val, scheduler)
 
-    # model, ema_model,  optimizer, dataloader_trn, dataloaders_val, scheduler = accelerator.prepare(model,ema_model, optimizer, dataloader_trn, dataloaders_val, scheduler)
+    model, ema_model,  optimizer, dataloader_trn, dataloaders_val, scheduler = accelerator.prepare(model,ema_model, optimizer, dataloader_trn, dataloaders_val, scheduler)
 
-    model, ema_model,  optimizer, dataloader_trn, dataloaders_val, = accelerator.prepare(model,ema_model, optimizer, dataloader_trn, dataloaders_val)
+    # model, ema_model,  optimizer, dataloader_trn, dataloaders_val, = accelerator.prepare(model,ema_model, optimizer, dataloader_trn, dataloaders_val)
 
 
     ema_model.to(accelerator.device)
@@ -351,7 +351,7 @@ if __name__ == '__main__':
                 # if epoch > args.val_interval//2: # 因为一个epoch仅仅有num_class个step，所以需要等epoch>args.val_interval//2， val_interval =20, 对于lung来说，经历了10个image; 对于isic来说，经历了30个image; 对于deepglobe来说，经历了60个image; 对于fss1000来说，经历了??个image
                 # if (epoch > args.val_interval//2) or (global_step % 240) == 0:
                 #     ema_model.update()
-                # scheduler.step()
+                scheduler.step()
                 # if global_step >5:
                 #     ema_model.update()
                 ema_model.update()

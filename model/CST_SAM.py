@@ -611,7 +611,7 @@ class CST_SAM(nn.Module):
         return fg_support_proto, bg_support_proto
 
     
-    def freq_fusion(self, support_feats, query_feats,bs,support_masks=None):
+    def freq_fusion(self, support_feats, query_feats,bs,support_masks=None,is_training=False):
         # support_feats = [einops.rearrange(item, '(b k) c h w -> b k c h w', b=bs) for item in support_feats]
         query_feats = [item.unsqueeze(1) for item in query_feats]
         
@@ -620,9 +620,9 @@ class CST_SAM(nn.Module):
             support_feats = [item * support_masks.unsqueeze(2) for item in support_feats]
         if support_feats[0].shape[2] == 768:
             # support_feats, query_feats = self.freq_fusion_768(support_feats, query_feats)
-            query_feats = self.freq_fusion_768(support_feats, query_feats)
+            query_feats = self.freq_fusion_768(support_feats, query_feats, is_training=is_training)
         else:
-            support_feats, query_feats = self.freq_fusion_256(support_feats, query_feats)
+            support_feats, query_feats = self.freq_fusion_256(support_feats, query_feats, is_training=is_training)
         
         # support_feats = [einops.rearrange(item, 'b k c h w -> (b k) c h w', b=bs) for item in support_feats]
         query_feats = [item.squeeze(1) for item in query_feats]
@@ -879,8 +879,8 @@ class CST_SAM(nn.Module):
 
 
 
-        support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"])
-        support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"])
+        support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"], is_training=training)
+        support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"], is_training=training)
 
 
         # query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
