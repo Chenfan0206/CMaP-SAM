@@ -240,8 +240,8 @@ if __name__ == '__main__':
     #     val_benchmarks = ['fss1000', "deepglobe", "lung", "isic"]
     #     val_splits = ['test','val','val', 'val']
     if args.benchmark == 'pascal_all':
-        val_benchmarks = ["deepglobe", "lung", "isic"]
-        val_splits = ['val','val', 'val']
+        val_benchmarks = ["deepglobe", "lung", "isic", "fss1000"]
+        val_splits = ['val','val', 'val', 'test']
     if args.benchmark == 'pascal':
         val_benchmarks = ['pascal']
         val_splits = ['val']
