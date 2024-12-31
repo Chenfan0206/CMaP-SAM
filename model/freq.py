@@ -38,7 +38,7 @@ class MemoryLayer(nn.Module):
 
         sim_variance_meta = torch.nn.functional.cosine_similarity(variance[:, None, :], self.variance[None, :, :], dim=-1)
         sim_variance_meta = sim_variance_meta /sim_variance_meta.sum(dim=0, keepdim=True)
-        _lambda = 0.9
+        _lambda = 0.99
 
         ## update memory bank
         self.mean = _lambda * self.mean + (1 - _lambda) *sim_mean_meta.T @ mean
@@ -68,7 +68,7 @@ class MemoryLayer(nn.Module):
         x_variance = x.var(dim=(2,3))
         x_norm = (x - x_mean[:,:, None, None]) / (x_variance[:,:, None, None] + 1e-5)
 
-        _alpha = 0.1
+        _alpha = 0.99
         sim_mean_meta = torch.nn.functional.cosine_similarity(x_mean[:, None, :], self.mean[None, :, :], dim=-1)
         highest_meta_mean_id = torch.argmax(sim_mean_meta, dim=-1)
         mix_mean = _alpha * x_mean + (1 - _alpha) * self.mean[highest_meta_mean_id]
