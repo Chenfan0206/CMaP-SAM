@@ -124,6 +124,8 @@ class SpatialNorm(nn.Module):
         self.c_weight = nn.Parameter(torch.zeros(c_channel))
 
         self.memory_layer = MemoryLayer(num_memory_slots=8, embed_dim=x_channel)
+        self.x_weight_memory = nn.Parameter(torch.zeros(x_channel))
+        self.c_weight_memory = nn.Parameter(torch.zeros(c_channel))
 
 
     def forward(self, x, c, is_training=False):
@@ -138,8 +140,8 @@ class SpatialNorm(nn.Module):
         x = einops.rearrange(x, 'b k ch h w -> (b k) ch h w')
         c = einops.rearrange(c, 'b k ch h w -> (b k) ch h w')
 
-        x = self.memory_layer(x, is_training=is_training)
-        c = self.memory_layer(c, is_training=is_training)
+        x = x + self.memory_layer(x, is_training=is_training)*self.x_weight_memory.view(1, -1, 1, 1)
+        c = c + self.memory_layer(c, is_training=is_training)*self.c_weight_memory.view(1, -1, 1, 1)
 
         x = einops.rearrange(x, '(b k) ch h w -> b k ch h w', b=b)
         c = einops.rearrange(c, '(b k) ch h w -> b k ch h w', b=b)  
