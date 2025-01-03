@@ -268,8 +268,8 @@ class DatasetCOCO(Dataset):
             support_imgs = [self.disturb_image(support_img) for support_img in support_imgs]
 
         # print("before padding",len(support_imgs))
-        if len(support_imgs) < 5: ## 如果小于5个support，那么复制，直到5个。随机选择已有的进行复制
-            repeat_times = 5 - len(support_imgs)
+        if len(support_imgs) < self.shot: ## 如果小于5个support，那么复制，直到5个。随机选择已有的进行复制
+            repeat_times = self.shot - len(support_imgs)
             selected_idx = np.random.choice(range(len(support_imgs)),repeat_times)
             for _idx in selected_idx:
                 support_imgs.append(support_imgs[_idx])
