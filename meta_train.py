@@ -245,6 +245,9 @@ if __name__ == '__main__':
     if args.benchmark == 'pascal':
         val_benchmarks = ['pascal']
         val_splits = ['val']
+    if args.benchmark == 'coco':
+        val_benchmarks = ['coco']
+        val_splits = ['val']
 
     # val_benchmarks = ["lung"]
     # val_benchmarks = ["pascal"]

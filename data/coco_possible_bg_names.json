@@ -228,7 +228,7 @@
   "bowl": [
     "table", "plate", "fork", "spoon", "food", "human", "chair", "glass", "bottle", 
     "napkin", "kitchen", "countertop", "dishwasher", "window", "shelf", "trash", 
-    "refrigerator", "floor", "sofa"
+    "refrigerator", "floor", "sofa","person"
   ],
   "banana": [
     "table", "plate", "fork", "knife", "spoon", "human", "chair", "glass", "bottle", 
