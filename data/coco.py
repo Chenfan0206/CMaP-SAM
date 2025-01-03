@@ -25,7 +25,10 @@ class DatasetCOCO(Dataset):
         self.nfolds = 4
         self.nclass = 80
         self.benchmark = 'coco'
-        self.shot = shot
+        if shot == "ramdon":
+            self.shot = 3
+        else:
+            self.shot = shot
         self.split_coco = split if split == 'val2014' else 'train2014'
         self.base_path = os.path.join(datapath, 'MSCOCO14')
         self.transform = transform
@@ -117,7 +120,14 @@ class DatasetCOCO(Dataset):
             split = 'train'
         else:
             split = 'val'
+        print(split)
+        # exit()
+        
         fold_n_subclsdata = os.path.join('data/splits/lists/coco/fss_list/%s/sub_class_file_list_%d.txt' % (split, self.fold))
+
+        print(fold_n_subclsdata)
+        print(os.path.exists(fold_n_subclsdata))
+        exit()
             
         with open(fold_n_subclsdata, 'r') as f:
             fold_n_subclsdata = f.read()
@@ -177,11 +187,28 @@ class DatasetCOCO(Dataset):
         query_mask[query_mask != class_sample + 1] = 0
         query_mask[query_mask == class_sample + 1] = 1
 
-        support_names = []
-        while True:  # keep sampling support set if query == support
-            support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
-            if query_name != support_name: support_names.append(support_name)
-            if len(support_names) == self.shot: break
+
+        ## val split
+        if self.split   == "val":
+            support_names = []
+            while True:  # keep sampling support set if query == support
+                support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
+                if query_name != support_name: support_names.append(support_name)
+                if len(support_names) == self.shot: break
+        if self.split == "trn":
+            support_names = []
+            train_real_shot = np.random.choice([1,2,3],p=[0.4,0.3,0.3])
+            while True:  # keep sampling support set if query == support
+                support_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
+                support_names.append(support_name)
+                if len(support_names) == train_real_shot: break
+            
+            if len(support_names) < self.shot:
+                repeat_support_name = random.choices(support_names,k=self.shot - len(support_names))
+                support_names.extend(repeat_support_name)
+                
+        
+        ## trn split
 
         support_imgs = []
         support_masks = []
