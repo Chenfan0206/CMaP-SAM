@@ -25,7 +25,10 @@ class DatasetPASCAL(Dataset):
         self.nfolds = 4
         self.nclass = 20
         self.benchmark = 'pascal'
-        self.shot = shot
+        if shot == "random":
+            self.shot = 3
+        else:
+            self.shot = shot
         self.use_original_imgsize = use_original_imgsize
 
         self.img_path = os.path.join(datapath, 'VOC2012/JPEGImages/')
@@ -282,7 +285,13 @@ class DatasetPASCAL(Dataset):
         # what_image_to_disturb = ['support','query']
 
         idx %= len(self.img_metadata)  # for testing, as n_images < 1000
-        query_name, support_names, class_sample = self.sample_episode(idx)
+        # query_name, support_names, class_sample = self.sample_episode(idx)
+        if self.split == 'trn':
+            query_name, support_names, class_sample = self.sample_episode_random_shot(idx)
+        else: # val的时候，query和support是不同的样本
+            query_name, support_names, class_sample = self.sample_episode(idx)
+
+
         (
             query_img,
             query_cmask,
@@ -487,6 +496,30 @@ class DatasetPASCAL(Dataset):
         r"""Return RGB image in cv2"""
         # return np.asarray(Image.open(os.path.join(self.img_path, img_name) + '.jpg'))
         return cv2.cvtColor(cv2.imread(os.path.join(self.img_path, img_name) + '.jpg'), cv2.COLOR_BGR2RGB)
+
+
+
+    def sample_episode_random_shot(self, idx):
+        query_name, class_sample = self.img_metadata[idx]
+
+        support_names = []
+        # train_real_shot = random.randint(1,5)
+        train_real_shot = np.random.choice([1,2,3],p=[0.4,0.3,0.3])
+        while True:  # keep sampling support set if query == support
+            support_name = np.random.choice(
+                self.img_metadata_classwise[class_sample], 1, replace=False
+            )[0]
+            # if query_name != support_name:
+            support_names.append(support_name)
+            if len(support_names) == train_real_shot:
+                break
+
+        # ## 填充到指定shot
+        if len(support_names) < self.shot:
+            repeat_support_name = random.choices(support_names,k=self.shot - len(support_names))
+            support_names.extend(repeat_support_name)
+
+        return query_name, support_names, class_sample
 
     def sample_episode(self, idx):
         query_name, class_sample = self.img_metadata[idx]
