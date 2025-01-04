@@ -96,7 +96,9 @@ class Logger:
         logtime = datetime.datetime.now().__format__('_%Y%m%d_%H%M%S')
         # logpath = project_dir if training else '_TEST_' + args.load.split('/')[-2].split('.')[0] + logtime
 
-        logpath = project_dir if training else  args.load.split('.safetensors')[0]+ "/" + logtime
+        # logpath = project_dir if training else  args.load.split('.safetensors')[0]+ "/" + logtime
+        logpath = project_dir if training else  args.load.split('.safetensors')[0]+ "/" +  "nshot_{}".format(args.nshot) + "/" +  logtime
+
         print(logpath)
         
         if logpath == '': logpath = logtime
