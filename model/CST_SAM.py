@@ -26,7 +26,7 @@ from typing import Dict, Tuple, List
 import hashlib
 
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
-from .freq import FreqFusion, FreqFusion_v2
+# from .freq import FreqFusion, FreqFusion_v2
 
 def unnorm(img,mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711]):
     device = img.device
@@ -234,8 +234,8 @@ class CST_SAM(nn.Module):
 
         
         # self.freq_fusion_768 = FreqFusion(l_layer=4, channel=768)
-        self.freq_fusion_768 = FreqFusion_v2(l_layer=4, channel=768)
-        self.freq_fusion_256 = FreqFusion(l_layer=1, channel=256)
+        # self.freq_fusion_768 = FreqFusion_v2(l_layer=4, channel=768)
+        # self.freq_fusion_256 = FreqFusion(l_layer=1, channel=256)
 
         self.set_train_mode()
 
@@ -249,16 +249,16 @@ class CST_SAM(nn.Module):
         # self.bst.domain_branch.eval()
         self.refiner.train()
         self.refiner.side_branch.eval()
-        self.freq_fusion_256.train()
-        self.freq_fusion_768.train()
+        # self.freq_fusion_256.train()
+        # self.freq_fusion_768.train()
         
     def set_train_mode_finetune(self):
         self.vlm_backbone.eval()
         self.sam_model.eval()
         # self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
         self.cmp.eval()
-        self.cmp.freq_fusion_256.train()
-        self.cmp.freq_fusion_768.train()
+        # self.cmp.freq_fusion_256.train()
+        # self.cmp.freq_fusion_768.train()
         self.refiner.train()
         self.refiner.side_branch.eval()
         # self.bst.eval()
@@ -611,29 +611,29 @@ class CST_SAM(nn.Module):
         return fg_support_proto, bg_support_proto
 
     
-    def freq_fusion(self, support_feats, query_feats,bs,support_masks=None,is_training=False):
-        # support_feats = [einops.rearrange(item, '(b k) c h w -> b k c h w', b=bs) for item in support_feats]
-        query_feats = [item.unsqueeze(1) for item in query_feats]
+    # def freq_fusion(self, support_feats, query_feats,bs,support_masks=None,is_training=False):
+    #     # support_feats = [einops.rearrange(item, '(b k) c h w -> b k c h w', b=bs) for item in support_feats]
+    #     query_feats = [item.unsqueeze(1) for item in query_feats]
         
-        if support_masks is not None:
-            support_masks = F.interpolate(support_masks, size=support_feats[0].shape[-2:], mode='bilinear', align_corners=False)
-            support_feats = [item * support_masks.unsqueeze(2) for item in support_feats]
-        if support_feats[0].shape[2] == 768:
-            # support_feats, query_feats = self.freq_fusion_768(support_feats, query_feats)
-            query_feats = self.freq_fusion_768(support_feats, query_feats, is_training=is_training)
-        else:
-            support_feats, query_feats = self.freq_fusion_256(support_feats, query_feats, is_training=is_training)
+    #     if support_masks is not None:
+    #         support_masks = F.interpolate(support_masks, size=support_feats[0].shape[-2:], mode='bilinear', align_corners=False)
+    #         support_feats = [item * support_masks.unsqueeze(2) for item in support_feats]
+    #     if support_feats[0].shape[2] == 768:
+    #         # support_feats, query_feats = self.freq_fusion_768(support_feats, query_feats)
+    #         query_feats = self.freq_fusion_768(support_feats, query_feats, is_training=is_training)
+    #     else:
+    #         support_feats, query_feats = self.freq_fusion_256(support_feats, query_feats, is_training=is_training)
         
-        # support_feats = [einops.rearrange(item, 'b k c h w -> (b k) c h w', b=bs) for item in support_feats]
-        query_feats = [item.squeeze(1) for item in query_feats]
+    #     # support_feats = [einops.rearrange(item, 'b k c h w -> (b k) c h w', b=bs) for item in support_feats]
+    #     query_feats = [item.squeeze(1) for item in query_feats]
 
-        # for item in support_feats:
-        #     print(item.shape)
-        # for item in query_feats:
-        #     print(item.shape)
-        # exit()
+    #     # for item in support_feats:
+    #     #     print(item.shape)
+    #     # for item in query_feats:
+    #     #     print(item.shape)
+    #     # exit()
 
-        return support_feats, query_feats    
+    #     return support_feats, query_feats    
 
     def transform_features(self,x, bs):
         """Transform features from token to spatial representation
@@ -879,8 +879,8 @@ class CST_SAM(nn.Module):
 
 
 
-        support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"], is_training=training)
-        support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"], is_training=training)
+        # support_sam_feats_25811, query_sam_feats_25811 = self.freq_fusion(support_sam_feats_25811, query_sam_feats_25811,bs, batch["support_masks"], is_training=training)
+        # support_sam_feats_1234, query_sam_feats_1234 = self.freq_fusion(support_sam_feats_1234, query_sam_feats_1234,bs, batch["support_masks"], is_training=training)
 
 
         # query_pseudo_prototype_SAM = self.get_pseudo_query_prototype_SAM(query_sam_feats_25811[-1], fg_similarity, bg_similarity)
