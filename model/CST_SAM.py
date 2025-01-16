@@ -155,11 +155,31 @@ class CST_SAM(nn.Module):
         super(CST_SAM, self).__init__()
 
         # 1. vlm_backbone network
-        self.vlm_backbone_type = vlm_backbone_type        
-        self.vlm_backbone, _ = clip.load("CS-{}".format(vlm_backbone_type))
-        for p in self.vlm_backbone.parameters():
-            p.requires_grad = False
-        self.vlm_backbone.eval()
+        # self.vlm_backbone_type = vlm_backbone_type        
+        
+        # # clip_type = {
+        # # # 'video': 'LanguageBind_Video_FT',  # also LanguageBind_Video
+        # # # 'audio': 'LanguageBind_Audio_FT',  # also LanguageBind_Audio
+        # # # 'thermal': 'LanguageBind_Thermal',
+        # # 'image': 'LanguageBind_Image',
+        # # # 'depth': 'LanguageBind_Depth',
+        # # }
+        # # from LanguageBind.languagebind import LanguageBind, to_device, transform_dict, LanguageBindImageTokenizer
+        # # self.vlm = LanguageBind(clip_type=clip_type, cache_dir='LanguageBind/cache_dir')
+        # # pretrained_ckpt = f'LanguageBind/LanguageBind_Image'
+        # # tokenizer = LanguageBindImageTokenizer.from_pretrained(pretrained_ckpt, cache_dir='LanguageBind/cache_dir/tokenizer_cache_dir')
+        # # modality_transform = {c: transform_dict[c](model.modality_config[c]) for c in clip_type.keys()}
+        
+        
+        
+        
+        # # self.vlm_backbone, _ = clip.load("CS-{}".format(vlm_backbone_type))
+        # for p in self.vlm_backbone.parameters():
+        #     p.requires_grad = False
+        # self.vlm_backbone.eval()
+        
+        
+        
         
         
         sam_ckpts = {"vit_h": "pretrained/sam_vit_h_4b8939.pth",
@@ -188,21 +208,23 @@ class CST_SAM(nn.Module):
 
 
         
-        self.text_features = {}
-        benchmarks = ['fss1000', "deepglobe", "lung", "isic", "pascal","coco"]
-        for benchmark in benchmarks:
-            possible_bg_names_path = os.path.join('data', f"{benchmark}_possible_bg_names.json")
-            assert os.path.exists(possible_bg_names_path), f"{possible_bg_names_path} does not exist"
-            cached_text_features_path = possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{calculate_md5_file(possible_bg_names_path)}.pth')
-            if not os.path.exists(cached_text_features_path):
-                print("caching text features...")
-                text_features = self.cache_text_feature(possible_bg_names_path)
-                torch.save(text_features, cached_text_features_path)
-            else:
-                text_features = torch.load(cached_text_features_path, map_location='cpu')
-                print("text features loaded")
-            self.text_features[benchmark] = text_features
-        self.text_features["pascal_all"] = self.text_features["pascal"]
+        # self.text_features = {}
+        # # benchmarks = ['fss1000', "deepglobe", "lung", "isic", "pascal","coco"]
+        # benchmarks = ["pascal","coco"]
+        
+        # for benchmark in benchmarks:
+        #     possible_bg_names_path = os.path.join('data', f"{benchmark}_possible_bg_names.json")
+        #     assert os.path.exists(possible_bg_names_path), f"{possible_bg_names_path} does not exist"
+        #     cached_text_features_path = possible_bg_names_path.replace('.json', f'_cached_{vlm_backbone_type.replace("/","_")}_{calculate_md5_file(possible_bg_names_path)}.pth')
+        #     if not os.path.exists(cached_text_features_path):
+        #         print("caching text features...")
+        #         text_features = self.cache_text_feature(possible_bg_names_path)
+        #         torch.save(text_features, cached_text_features_path)
+        #     else:
+        #         text_features = torch.load(cached_text_features_path, map_location='cpu')
+        #         print("text features loaded")
+        #     self.text_features[benchmark] = text_features
+        # self.text_features["pascal_all"] = self.text_features["pascal"]
 
 
 
@@ -241,7 +263,7 @@ class CST_SAM(nn.Module):
 
 
     def set_train_mode(self):
-        self.vlm_backbone.eval()
+        # self.vlm_backbone.eval()
         self.sam_model.eval()
         self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
         self.cmp.train()
@@ -253,7 +275,7 @@ class CST_SAM(nn.Module):
         # self.freq_fusion_768.train()
         
     def set_train_mode_finetune(self):
-        self.vlm_backbone.eval()
+        # self.vlm_backbone.eval()
         self.sam_model.eval()
         # self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
         self.cmp.eval()
@@ -656,10 +678,68 @@ class CST_SAM(nn.Module):
         text_feature = torch.stack(text_feature,dim=0).to(device) # b*21*512
         return text_feature
     
+    
+    def clip_feature_surgery_batch(self, image_features, text_features, redundant_feats=None, t=2):
+        ## iamge_features: 4 197 512 text_features: 4 21 512
+        if redundant_feats != None:
+            similarity = image_features @ (text_features - redundant_feats).t()
+
+        else:
+            # weights to restrain influence of obvious classes on others
+            # prob = image_features[:, :1, :] @ text_features.t()
+            prob = torch.einsum('bic,bjc->bij', image_features[:, :1, :], text_features) # 4 1 512 4 21 512 -> 4 1 21
+            
+            prob = (prob * 2).softmax(-1) # 4 1 21
+            w = prob / prob.mean(-1, keepdim=True) # 4 1 21
+
+            # element-wise multiplied features
+            b, n_t, n_i, c = image_features.shape[0], text_features.shape[1], image_features.shape[1], image_features.shape[2]
+            feats = image_features.reshape(b, n_i, 1, c) * text_features.reshape(b, 1, n_t, c)
+            feats *= w.reshape(b, 1, n_t, 1)
+            redundant_feats = feats.mean(2, keepdim=True) # along cls dim
+            feats = feats - redundant_feats
+            
+            # sum the element-wise multiplied features as cosine similarity
+            similarity = feats.sum(-1)
+
+        return similarity
+    
+    
+    
+    def get_similarity_map(self,sm, shape):
+
+        # min-max norm
+        sm = (sm - sm.min(1, keepdim=True)[0]) / (sm.max(1, keepdim=True)[0] - sm.min(1, keepdim=True)[0]+1e-8)
+
+        # reshape
+        side = int(sm.shape[1] ** 0.5) # square output
+        sm = sm.reshape(sm.shape[0], side, side, -1).permute(0, 3, 1, 2)
+
+        # interpolate
+        # sm = torch.nn.functional.interpolate(sm, shape, mode='bilinear')
+        sm = sm.permute(0, 2, 3, 1)
+        
+        return sm
+    
+    
+    # def get_vlm_text_similarity(self, query_feat_vlm_norm, text_feature, img_size):
+    #     query_feat_vlm_norm = einops.rearrange(query_feat_vlm_norm, 'b c h w -> b (h w) c')
+    #     vlm_text_similarity = self.clip_feature_surgery_batch(query_feat_vlm_norm, text_feature)
+    #     vlm_text_similarity = self.get_similarity_map(vlm_text_similarity, img_size)
+    #     return einops.rearrange(vlm_text_similarity, 'b h w c -> b c h w')
+
     def get_vlm_text_similarity(self, query_feat_vlm_norm, text_feature, img_size):
-        vlm_text_similarity = clip.clip_feature_surgery_batch(query_feat_vlm_norm, text_feature)
-        vlm_text_similarity = clip.get_similarity_map(vlm_text_similarity[:, 1:, :], img_size)
-        return einops.rearrange(vlm_text_similarity, 'b h w c -> b c h w')
+        # query_feat_vlm_norm = query_feat_vlm_norm / (query_feat_vlm_norm.norm(dim=1, keepdim=True)+1e-8)
+        # text_feature = text_feature / (text_feature.norm(dim=2, keepdim=True)+1e-8)
+        
+        vlm_text_similarity = torch.einsum('bchw,bnc->bnhw', query_feat_vlm_norm, text_feature)
+        # _min = einops.reduce(vlm_text_similarity, 'b n h w -> b n () ()', reduction='min')
+        # _max = einops.reduce(vlm_text_similarity, 'b n h w -> b n () ()', reduction='max')
+        # vlm_text_similarity = (vlm_text_similarity - _min) / (_max - _min + 1e-8)
+        vlm_text_similarity = torch.softmax(vlm_text_similarity, dim=1)
+        return vlm_text_similarity
+
+
 
     def vis_vlm_text_sim(self, query_img, similarity_map, batch, img_size):
 
@@ -795,6 +875,10 @@ class CST_SAM(nn.Module):
         # torch.Size([2, 768, 64, 64])
         # sam 的多一个维度， 是k-shot
         return query_sam_feats_25811, query_sam_feats_1234, support_sam_feats_25811, support_sam_feats_1234
+    
+    # def get_languagebind_feats(self, batch):
+    #     query_feat_vlm, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(batch["query_img"]) # [4 197 512], list: [4 197 768]
+        
 
     def forward(self, batch, training,benchmark="pascal_all"):
         # print(benchmark)
@@ -803,15 +887,21 @@ class CST_SAM(nn.Module):
         
         with torch.no_grad():
             ## 文本原型
-            query_feat_vlm, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(batch["query_img"]) # [4 197 512], list: [4 197 768]
-            text_feature = self.get_text_feature(benchmark, batch["fg_name"],bs,query_feat_vlm.device)
-            vlm_text_similarity = self.get_vlm_text_similarity(query_feat_vlm / (query_feat_vlm.norm(dim=1, keepdim=True)+1e-8), text_feature, img_size)
-            # self.vis_vlm_text_sim(batch["query_img"], vlm_text_similarity, batch, img_size)
-            # exit()
+            # query_feat_vlm, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(batch["query_img"]) # [4 197 512], list: [4 197 768]
+            query_feat_vlm = batch["query_languagebind_feats"] # torch.Size([2, 768, 16, 16])
+            
+            # text_feature = self.get_text_feature(benchmark, batch["fg_name"],bs,query_feat_vlm.device)
+            text_feature = batch["fg_bg_embeddings"] #  torch.Size([2, 21, 768])
+            
+            vlm_text_similarity = self.get_vlm_text_similarity(query_feat_vlm, text_feature, img_size)
+            
+            
+            self.vis_vlm_text_sim(batch["query_img"], vlm_text_similarity, batch, img_size)
+            exit()
             # print(similarity_map.shape)
             # torch.Size([4, 32, 32, 21])
-            query_feat_vlm = self.transform_features(query_feat_vlm, bs=bs).squeeze(1)  # 将序列的转化为spatial
-            query_feat_stages_vlm = [self.transform_features(item, bs=bs).squeeze(1) for item in query_feat_stages_vlm]
+            # query_feat_vlm = self.transform_features(query_feat_vlm, bs=bs).squeeze(1)  # 将序列的转化为spatial
+            # query_feat_stages_vlm = [self.transform_features(item, bs=bs).squeeze(1) for item in query_feat_stages_vlm]
             # for item in query_feat_stages_vlm:
             #     print("query_feat_stages_vlm.shape", item.shape)
             # exit()
@@ -824,9 +914,13 @@ class CST_SAM(nn.Module):
             # query_feat_stages_vlm.shape torch.Size([4, 768,32,32])
 
 
-            support_feats_vlm, support_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')) # [4 197 512]
-            support_feats_vlm = self.transform_features(support_feats_vlm, bs=bs)
-            support_feat_stages_vlm = [self.transform_features(item, bs=bs) for item in support_feat_stages_vlm]
+            # support_feats_vlm, support_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')) # [4 197 512]
+            support_feats_vlm = batch["support_languagebind_feats"] # torch.Size([2,1,  768, 16, 16])
+            
+            
+            
+            # support_feats_vlm = self.transform_features(support_feats_vlm, bs=bs)
+            # support_feat_stages_vlm = [self.transform_features(item, bs=bs) for item in support_feat_stages_vlm]
             # print("support_feats_text.shape", support_feats_text.shape)
             # for item in support_feat_stages_vlm_text:
             #     print("support_feat_stages_vlm_text.shape", item.shape)

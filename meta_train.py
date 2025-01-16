@@ -1,5 +1,5 @@
 
-r""" CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation training (validation) code """
+r""" DFR: A Decompose-Fuse-Reconstruct Framework for Multi-Modal Few-Shot Segmentation"""
 import os
 import argparse
 import numpy as np
@@ -68,7 +68,7 @@ def visualize(batch, pred_mask, vis_dir, epoch,batch_idx):
 if __name__ == '__main__':
 
     # Arguments parsing
-    parser = argparse.ArgumentParser(description='CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation')
+    parser = argparse.ArgumentParser(description='DFR: A Decompose-Fuse-Reconstruct Framework for Multi-Modal Few-Shot Segmentation')
     parser.add_argument('--datapath', type=str, default='./Datasets_HSN')
     parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'pascal_all'])
     parser.add_argument('--fold', type=int, default=0, choices=[0, 1, 2, 3])
@@ -88,7 +88,7 @@ if __name__ == '__main__':
     
     parser.add_argument('--use_ignore', type=bool, default=True, help='Boundaries are not considered during pascal training')
 
-    parser.add_argument('--vlm_backbone_type', type=str, default='ViT-B/16', choices=["RN50", 'RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
+    parser.add_argument('--vlm_backbone_type', type=str, default='languagebind', choices=["languagebind" ,"RN50", 'RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
     parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
@@ -233,7 +233,9 @@ if __name__ == '__main__':
     print(f"strong_aug: {args.strong_aug}")
     FSSDataset.initialize(img_size=512, datapath=args.datapath, use_original_imgsize=False,preload=not args.debug,strong_aug=args.strong_aug)
     # dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'trn')
-    dataloader_trn = FSSDataset.build_dataloader(benchmark=args.benchmark, bsz=args.train_bs, nworker=args.nworker, fold=args.fold, split='trn',shot="random")
+    # dataloader_trn = FSSDataset.build_dataloader(benchmark=args.benchmark, bsz=args.train_bs, nworker=args.nworker, fold=args.fold, split='trn',shot="random")
+    dataloader_trn = FSSDataset.build_dataloader(benchmark=args.benchmark, bsz=args.train_bs, nworker=args.nworker, fold=args.fold, split='trn',shot=1)
+    
     # dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 
     # if args.benchmark == 'pascal_all':
@@ -265,7 +267,7 @@ if __name__ == '__main__':
     # model, ema_model,  optimizer, dataloader_trn, dataloader_val, scheduler = accelerator.prepare(model,ema_model, optimizer, dataloader_trn, dataloader_val, scheduler)
 
     model, ema_model,  optimizer, dataloader_trn, dataloaders_val, scheduler = accelerator.prepare(model,ema_model, optimizer, dataloader_trn, dataloaders_val, scheduler)
-
+ 
 
     ema_model.to(accelerator.device)
 

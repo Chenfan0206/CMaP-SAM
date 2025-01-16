@@ -56,6 +56,19 @@ class DatasetPASCAL(Dataset):
         _json_path = "data/pascal_possible_bg_names.json"
         with open(_json_path, 'r') as f:
             self.fg_bg_classes = json.load(f)
+        fg_bg_embeddings_path = "Datasets_HSN/VOC2012/text_feats_fg_bg.pkl"
+        self.fg_bg_embeddings = torch.load(fg_bg_embeddings_path)
+        
+        print("load all fg_bg_embeddings from {} ...".format(fg_bg_embeddings_path))    
+        cache_feats = torch.load("Datasets_HSN/VOC2012/feats.pkl") 
+        need_names = [item[0] for item in self.img_metadata]
+        self.cache_feats= {}
+        for name in need_names:
+            if name+".jpg" in cache_feats:
+                self.cache_feats[name] = cache_feats[name+".jpg"]
+                print("load cache feats for {}".format(name), len(self.cache_feats.keys()))
+        
+        
 
     def preload_one(self, img_name):
         return {
@@ -286,11 +299,19 @@ class DatasetPASCAL(Dataset):
 
         idx %= len(self.img_metadata)  # for testing, as n_images < 1000
         # query_name, support_names, class_sample = self.sample_episode(idx)
-        if self.split == 'trn':
-            query_name, support_names, class_sample = self.sample_episode_random_shot(idx)
-        else: # val的时候，query和support是不同的样本
-            query_name, support_names, class_sample = self.sample_episode(idx)
-
+        # if self.split == 'trn':
+        #     query_name, support_names, class_sample = self.sample_episode_random_shot(idx)
+        # else: # val的时候，query和support是不同的样本
+        #     query_name, support_names, class_sample = self.sample_episode(idx)
+        
+        query_name, support_names, class_sample = self.sample_episode(idx)
+        
+        fg_bg_embeddings = self.fg_bg_embeddings[class_sample]
+        
+        query_languagebind_feats = self.cache_feats[query_name].squeeze(0)
+        support_languagebind_feats = torch.cat([self.cache_feats[name] for name in support_names],dim=0)
+        
+    
 
         (
             query_img,
@@ -446,6 +467,9 @@ class DatasetPASCAL(Dataset):
                 "fg_name": self.classes[class_sample],
                 "possible_bg_names": self.fg_bg_classes[self.classes[class_sample]],
                 "edge": torch.tensor(edge),
+                "fg_bg_embeddings": fg_bg_embeddings,
+                "query_languagebind_feats": query_languagebind_feats,
+                "support_languagebind_feats": support_languagebind_feats,
             }
             # print("fg", len(batch['fg_names']))
             # print(batch['fg_names'])

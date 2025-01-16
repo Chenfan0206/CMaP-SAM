@@ -45,3 +45,6 @@ mine/ignore
 Datasets_HSN
 pretrained
 logs
+
+LanguageBind/cache_dir/*
+LanguageBind/cache_dir

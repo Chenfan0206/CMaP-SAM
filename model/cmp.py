@@ -377,6 +377,7 @@ class CMP_module(nn.Module):
             "ViT-B/16":512,
             "RN50x64":2048,
             "RN50":2048,
+            "languagebind":768,
         }
         sam_dim = 256
 
