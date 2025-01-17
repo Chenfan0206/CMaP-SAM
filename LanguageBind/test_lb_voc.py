@@ -75,18 +75,36 @@ if __name__ == '__main__':
 
 #     a = torch.softmax(embeddings['image_feat'] @ embeddings['language'].T, dim=-1).detach().cpu().numpy()
     import einops
-    a = einops.rearrange(embeddings['image_feat'], 'b c h w -> b h w c')
+    
+    a = torch.nn.functional.interpolate(embeddings['image_feat'], size=(224, 224), mode='bilinear', align_corners=False)
+    
+    a = einops.rearrange(a, 'b c h w -> b h w c')
     # b=  torch.softmax(a @ embeddings['language'].T, dim=-1).detach().cpu().numpy()
     b= a @ embeddings['language'].T
     b = b.detach().cpu().numpy()
+      # _min = einops.reduce(vlm_text_similarity, 'b n h w -> b n () ()', reduction='min')
+      # _max = einops.reduce(vlm_text_similarity, 'b n h w -> b n () ()', reduction='max')
+      # vlm_text_similarity = (vlm_text_similarity - _min) / (_max - _min + 1e-8)
+    _min = einops.reduce(b, 'b h w n -> b () () n', reduction='min')
+    _max = einops.reduce(b, 'b h w n -> b () () n', reduction='max')
+    b = (b - _min) / (_max - _min + 1e-8)
     
     
     b= einops.rearrange(b, 'b h w c -> (b h) (c w)')
     # norm and  vis
     import numpy as np
     b= np.asarray(b*255, dtype=np.uint8)
+    b= einops.repeat(b, 'h w -> h w c', c=3)
+  
     import cv2
-    cv2.imwrite('cache_dir/image_text.jpg', b)
+    
+    imgs = [cv2.imread(img) for img in imgs_path]
+    imgs = [cv2.resize(img, (224, 224)) for img in imgs]
+    imgs = einops.rearrange(imgs, 'b h w c -> (b h) w c')
+    vis = np.concatenate((imgs, b), axis=1)
+    
+    vis_path = 'cache_dir/image_text.jpg'
+    cv2.imwrite(vis_path, vis, [int(cv2.IMWRITE_JPEG_QUALITY), 100])
     
 
 

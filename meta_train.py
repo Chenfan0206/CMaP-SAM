@@ -182,13 +182,14 @@ if __name__ == '__main__':
                         cmp_trainable_num += n_param
                     elif item == 'sam':
                         sam_trainable_num += n_param
+                        # Logger.info("{}_____{}".format(name, n_param))
                     elif item == 'refiner':
                         refiner_trainable_num += n_param
                     elif item == 'vlm':
                         vlm_trainable_num += n_param
                     elif item == 'freq':
                         freq_trainable_num += n_param
-                    Logger.info("{}_____{}".format(name, n_param))
+                    # Logger.info("{}_____{}".format(name, n_param))
         else:
             for item in items:
                 if name.startswith(item):
@@ -203,7 +204,7 @@ if __name__ == '__main__':
                         vlm_fixed_num += n_param
                     elif item == 'freq':
                         freq_fixed_num += n_param
-                    Logger.info("{}_____{}".format(name, n_param))
+                    # Logger.info("{}_____{}".format(name, n_param))
 
     # exit()
     if accelerator.is_main_process:

@@ -179,9 +179,6 @@ class CST_SAM(nn.Module):
         # self.vlm_backbone.eval()
         
         
-        
-        
-        
         sam_ckpts = {"vit_h": "pretrained/sam_vit_h_4b8939.pth",
                     "vit_l": "pretrained/sam_vit_l_0b3195.pth",
                     "vit_b": "pretrained/sam_vit_b_01ec64.pth"}

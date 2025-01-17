@@ -89,6 +89,7 @@ class CLIPEncoderLayer(nn.Module):
         attention_mask: torch.Tensor,
         causal_attention_mask: torch.Tensor,
         output_attentions: Optional[bool] = False,
+        return_value: Optional[bool] = False,
     ) -> Tuple[torch.FloatTensor]:
         """
         Args:
@@ -137,18 +138,45 @@ class CLIPEncoderLayer(nn.Module):
         residual = hidden_states
 
         hidden_states = self.layer_norm1(hidden_states)
-        hidden_states, attn_weights = self.self_attn(
-            hidden_states=hidden_states,
-            attention_mask=attention_mask,
-            causal_attention_mask=causal_attention_mask,
-            output_attentions=output_attentions,
-        )
+        
+        if return_value:
+            hidden_states, attn_weights, value_states = self.self_attn(
+                hidden_states=hidden_states,
+                attention_mask=attention_mask,
+                causal_attention_mask=causal_attention_mask,
+                output_attentions=output_attentions,
+                return_value=True,
+            )
+            # 对value进行残差连接和FFN处理
+            value_states = value_states + residual
+            value_residual = value_states
+            value_states = self.layer_norm2(value_states)
+            value_states = self.mlp(value_states)
+            value_states = value_residual + value_states
+        else:
+            hidden_states, attn_weights = self.self_attn(
+                hidden_states=hidden_states,
+                attention_mask=attention_mask,
+                causal_attention_mask=causal_attention_mask,
+                output_attentions=output_attentions,
+            )
+        
+        
+        # hidden_states, attn_weights = self.self_attn(
+        #     hidden_states=hidden_states,
+        #     attention_mask=attention_mask,
+        #     causal_attention_mask=causal_attention_mask,
+        #     output_attentions=output_attentions,
+        # )
         hidden_states = residual + hidden_states
 
         residual = hidden_states
         hidden_states = self.layer_norm2(hidden_states)
         hidden_states = self.mlp(hidden_states)
         hidden_states = residual + hidden_states
+        
+        if return_value:
+            return hidden_states, attn_weights, value_states
 
         outputs = (hidden_states,)
 
@@ -395,6 +423,8 @@ class CLIPEncoder(nn.Module):
 
         encoder_states = () if output_hidden_states else None
         all_attentions = () if output_attentions else None
+        
+        all_v = ()
 
         hidden_states = inputs_embeds
         for idx, encoder_layer in enumerate(self.layers):
@@ -415,12 +445,29 @@ class CLIPEncoder(nn.Module):
                     causal_attention_mask,
                 )
             else:
-                layer_outputs = encoder_layer(
-                    hidden_states,
-                    attention_mask,
-                    causal_attention_mask,
-                    output_attentions=output_attentions,
-                )
+                # layer_outputs = encoder_layer(
+                #     hidden_states,
+                #     attention_mask,
+                #     causal_attention_mask,
+                #     output_attentions=output_attentions,
+                # )
+                # if idx== len(self.layers)-1: 
+                if idx%6 == 5:
+                    layer_outputs = encoder_layer(
+                        hidden_states,
+                        attention_mask,
+                        causal_attention_mask,
+                        output_attentions=output_attentions,
+                        return_value=True,
+                    )
+                    all_v = all_v + (layer_outputs[-1],)
+                else:
+                    layer_outputs = encoder_layer(
+                        hidden_states,
+                        attention_mask,
+                        causal_attention_mask,
+                        output_attentions=output_attentions,
+                    )
 
             hidden_states = layer_outputs[0]
 
@@ -432,8 +479,12 @@ class CLIPEncoder(nn.Module):
 
         if not return_dict:
             return tuple(v for v in [hidden_states, encoder_states, all_attentions] if v is not None)
+        # return BaseModelOutput(
+        #     last_hidden_state=hidden_states, hidden_states=encoder_states, attentions=all_attentions
+        # )
+        
         return BaseModelOutput(
-            last_hidden_state=hidden_states, hidden_states=encoder_states, attentions=all_attentions
+            last_hidden_state=hidden_states, hidden_states=all_v, attentions=all_attentions
         )
 
 
@@ -662,6 +713,10 @@ class CLIPVisionTransformer(nn.Module):
         pooled_output = self.post_layernorm(pooled_output)
         pooled_output = pooled_output.reshape(B, T, -1).mean(1) ################################
         
+        all_v = [self.post_layernorm(item[:,1:,:]) for item in encoder_outputs.hidden_states]
+        
+        
+        
 
         if not return_dict:
             return (last_hidden_state, pooled_output) + encoder_outputs[1:]
@@ -669,7 +724,8 @@ class CLIPVisionTransformer(nn.Module):
         return BaseModelOutputWithPooling(
             last_hidden_state=last_hidden_state,
             pooler_output=pooled_output,
-            hidden_states=encoder_outputs.hidden_states,
+            hidden_states=all_v,
+            # hidden_states=encoder_outputs.hidden_states,
             attentions=encoder_outputs.attentions,
         )
 
@@ -1031,8 +1087,8 @@ class LanguageBindImage(CLIPPreTrainedModel):
             loss=loss,
             logits_per_image=logits_per_image,
             logits_per_text=logits_per_text,
-            text_embeds=text_embeds, # 是归一化的
-            image_embeds=image_embeds, # 是归一化的
+            text_embeds=text_embeds, 
+            image_embeds=image_embeds, 
             text_model_output=text_outputs,
             vision_model_output=vision_outputs,
         )

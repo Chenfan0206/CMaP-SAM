@@ -127,7 +127,9 @@ class ImageEncoderViT(nn.Module):
 
 
         out_2 = []
-        out_indices_2 = [1, 2, 3, 4]
+        # out_indices_2 = [1, 2, 3, 4]
+        out_indices_2 = [0, 1, 2, 3]
+        
 
         for idx,blk in enumerate(self.blocks):
             x = blk(x)

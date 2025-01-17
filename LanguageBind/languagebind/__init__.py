@@ -77,7 +77,11 @@ class LanguageBind(nn.Module):
         for key, value in inputs.items():
             # value = self.modality_encoder[key](**value)[1] # 0 is the hidden states   2 257 1024, 1 is the pooler output, 2 1024
             _all = self.modality_encoder[key](**value)
-            feat, value = _all[0], _all[1]
+            # feat, value = _all[0], _all[1]
+            value = _all[1]
+            
+            feat = _all[-1][-1]
+            
             value = self.modality_proj[key](value)
             value = value / value.norm(p=2, dim=-1, keepdim=True)
             if self.use_temp:
@@ -86,7 +90,7 @@ class LanguageBind(nn.Module):
             outputs[key] = value
             
             if key not in ['video', 'audio', "language"]:
-                feat = feat[:, 1:, :]
+                # feat = feat[:, 1:]
                 b = feat.size(0)
                 feat  = einops.rearrange(feat, 'b l c -> (b l) c')
                 feat = self.modality_proj[key](feat)
