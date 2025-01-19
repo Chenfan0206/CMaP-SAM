@@ -143,11 +143,11 @@ if __name__ == '__main__':
     #     print(k, v.shape, v.min(), v.max())
 
 
-    # cache_languagebind_voc_class_names()
-    # save_path = 'Datasets_HSN/VOC2012/text_feats.pkl'
-    # _all = torch.load(save_path)
-    # for k, v in _all.items():
-    #     print(k, v.shape, v.min(), v.max())
+    cache_languagebind_voc_class_names()
+    save_path = 'Datasets_HSN/VOC2012/text_feats.pkl'
+    _all = torch.load(save_path)
+    for k, v in _all.items():
+        print(k, v.shape, v.min(), v.max())
         
     # cache_languagebind_voc_bg_class_names()
     pass

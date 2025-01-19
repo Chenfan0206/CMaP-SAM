@@ -89,6 +89,8 @@ class LanguageBind(nn.Module):
                     value = value * self.modality_scale[key].exp()
             outputs[key] = value
             
+            print("using local lb" ) 
+            
             if key not in ['video', 'audio', "language"]:
                 # feat = feat[:, 1:]
                 b = feat.size(0)
