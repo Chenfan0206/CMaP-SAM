@@ -130,7 +130,7 @@ class FSSDataset:
             preload=cls.preload,
         )
         dataloader = DataLoader(
-            dataset, batch_size=bsz, shuffle=shuffle, num_workers=nworker
+            dataset, batch_size=bsz, shuffle=shuffle, num_workers=8,prefetch_factor=4
         )
 
         return dataloader

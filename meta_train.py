@@ -235,7 +235,7 @@ if __name__ == '__main__':
     FSSDataset.initialize(img_size=512, datapath=args.datapath, use_original_imgsize=False,preload=not args.debug,strong_aug=args.strong_aug)
     # dataloader_trn = FSSDataset.build_dataloader(args.benchmark, args.train_bs, args.nworker, args.fold, 'trn')
     # dataloader_trn = FSSDataset.build_dataloader(benchmark=args.benchmark, bsz=args.train_bs, nworker=args.nworker, fold=args.fold, split='trn',shot="random")
-    dataloader_trn = FSSDataset.build_dataloader(benchmark=args.benchmark, bsz=args.train_bs, nworker=args.nworker, fold=args.fold, split='trn',shot=1)
+    dataloader_trn = FSSDataset.build_dataloader(benchmark=args.benchmark, bsz=args.train_bs, nworker=8, fold=args.fold, split='trn',shot=1)
     
     # dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 

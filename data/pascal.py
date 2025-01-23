@@ -12,19 +12,28 @@ import copy
 import albumentations as A
 import cv2
 import json
-
+import time
+from pycocotools import mask as mask_utils
+import sys
+sys.path.append("/data1/chenshuai/projects_all/CSP_SAM")
 from common.vis import Visualizer
 visualizer = Visualizer()
 visualizer.initialize(True)
 
 
+
 class DatasetPASCAL(Dataset):
-    def __init__(self, datapath, fold, transform, split, shot, use_original_imgsize,preload=False):
+    def __init__(self, datapath, fold, transform, split, shot, use_original_imgsize,preload=False, support_type="natural",query_type="natural"):
         self.split = 'val' if split in ['val', 'test'] else 'trn'
         self.fold = fold
         self.nfolds = 4
         self.nclass = 20
         self.benchmark = 'pascal'
+        self.support_type = support_type
+        self.query_type = query_type
+        assert self.support_type in ["natural","tir","random"]
+        assert self.query_type in ["natural","tir","random"]
+
         if shot == "random":
             self.shot = 3
         else:
@@ -46,29 +55,51 @@ class DatasetPASCAL(Dataset):
         self.img_metadata_classwise = self.build_img_metadata_classwise()
 
 
-        self.if_predload = preload
+        # self.if_predload = preload
+        self.if_predload = False
+
 
         if self.if_predload:
             self.preload()
 
         self.load_base_clabel = False
         self.classes =  ['airplane', 'bicycle', 'bird', 'boat', 'bottle', 'bus', 'car', 'cat', 'chair', 'cow', 'dining table', 'dog', 'horse', 'motorbike', 'person', 'potted plant', 'sheep', 'sofa', 'train', 'tv monitor']
-        _json_path = "data/pascal_possible_bg_names.json"
-        with open(_json_path, 'r') as f:
-            self.fg_bg_classes = json.load(f)
-        fg_bg_embeddings_path = "Datasets_HSN/VOC2012/text_feats_fg_bg.pkl"
-        self.fg_bg_embeddings = torch.load(fg_bg_embeddings_path)
         
-        print("load all fg_bg_embeddings from {} ...".format(fg_bg_embeddings_path))    
-        cache_feats = torch.load("Datasets_HSN/VOC2012/feats.pkl") 
-        need_names = [item[0] for item in self.img_metadata]
-        self.cache_feats= {}
-        for name in need_names:
-            if name+".jpg" in cache_feats:
-                self.cache_feats[name] = cache_feats[name+".jpg"]
-                print("load cache feats for {}".format(name), len(self.cache_feats.keys()))
+        text_embedding_path = "Datasets_HSN/VOC2012/text_feats_fg_bg_description.pkl"
+        self.text_embedding = torch.load(text_embedding_path)
         
+        audio_embedding_path = "Datasets_HSN/VOC2012/audio/audio_embedding.pth"
+        self.audio_embedding = torch.load(audio_embedding_path)        
+        # with open(_json_path, 'r') as f:
+        #     self.fg_bg_classes = json.load(f)
+        # fg_bg_embeddings_path = "Datasets_HSN/VOC2012/text_feats_fg_bg.pkl"
+        # self.fg_bg_embeddings = torch.load(fg_bg_embeddings_path)
         
+        # print("load all fg_bg_embeddings from {} ...".format(fg_bg_embeddings_path))    
+        # cache_feats = torch.load("Datasets_HSN/VOC2012/feats.pkl") 
+        # need_names = [item[0] for item in self.img_metadata]
+        # self.cache_feats= {}
+        # for name in need_names:
+        #     if name+".jpg" in cache_feats:
+        #         self.cache_feats[name] = cache_feats[name+".jpg"]
+        #         print("load cache feats for {}".format(name), len(self.cache_feats.keys()))
+        
+      
+
+    def get_img_path(self, img_name, img_type):
+        if img_type == "natural":
+            return os.path.join(self.img_path, img_name + '.jpg')
+        elif img_type == "tir":
+            return os.path.join(self.img_path.replace('JPEGImages', 'JPEGImages-tir_00'), img_name + '.jpg')
+        elif img_type == "random":
+            # Randomly choose between natural and TIR
+            if random.random() < 0.5:
+                return os.path.join(self.img_path, img_name + '.jpg')
+            else:
+                return os.path.join(self.img_path.replace('JPEGImages', 'JPEGImages-tir_00'), img_name + '.jpg')
+        else:
+            raise ValueError(f"Invalid image type: {img_type}")
+
 
     def preload_one(self, img_name):
         return {
@@ -306,20 +337,33 @@ class DatasetPASCAL(Dataset):
         
         query_name, support_names, class_sample = self.sample_episode(idx)
         
-        fg_bg_embeddings = self.fg_bg_embeddings[class_sample]
         
-        query_languagebind_feats = self.cache_feats[query_name].squeeze(0)
-        support_languagebind_feats = torch.cat([self.cache_feats[name] for name in support_names],dim=0)
         
-    
+        # fg_bg_embeddings = self.fg_bg_embeddings[class_sample]
+        text_embedding = self.text_embedding[class_sample]
+        voice_embedding = self.audio_embedding[class_sample]
+        
+        # query_languagebind_feats = self.cache_feats[query_name].squeeze(0)
+        # support_languagebind_feats = torch.cat([self.cache_feats[name] for name in support_names],dim=0)
+        
 
-        (
-            query_img,
-            query_cmask,
-            support_imgs,
-            support_cmasks,
-            org_qry_imsize,
-        ) = self.load_frame(query_name, support_names)
+        # (
+        #     query_img,
+        #     query_cmask,
+        #     support_imgs,
+        #     support_cmasks,
+        #     org_qry_imsize,
+        # ) = self.load_frame(query_name, support_names)
+        
+        # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat, support_sam_feats = self.load_frame(query_name, support_names)
+        # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat, support_sam_feats, query_languagebind_feats, support_languagebind_feats = self.load_frame(query_name, support_names)
+        
+        
+        # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, query_sam_feat, support_sam_feats, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal = self.load_frame(query_name, support_names)
+        
+        query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal = self.load_frame(query_name, support_names)
+      
+        query_sam_proposal = torch.nn.functional.interpolate(query_sam_proposal.unsqueeze(0).float(),size=(128,128),mode='nearest').squeeze()
 
         if 'query' in what_image_to_disturb:
             query_img = self.disturb_image(query_img)
@@ -449,6 +493,9 @@ class DatasetPASCAL(Dataset):
             }
         else:
         
+        
+        #  query_sam_proposal, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last
+        
             batch = {
                 'query_img': query_img,
                 'query_mask': query_mask,
@@ -464,12 +511,26 @@ class DatasetPASCAL(Dataset):
                 'class_id': torch.tensor(class_sample),
                 # 'ex_paths': ex_paths,
                 # 'ex_images': ex_images,
-                "fg_name": self.classes[class_sample],
-                "possible_bg_names": self.fg_bg_classes[self.classes[class_sample]],
+                # "fg_name": self.classes[class_sample],
+                # "possible_bg_names": self.fg_bg_classes[self.classes[class_sample]],
                 "edge": torch.tensor(edge),
-                "fg_bg_embeddings": fg_bg_embeddings,
-                "query_languagebind_feats": query_languagebind_feats,
-                "support_languagebind_feats": support_languagebind_feats,
+                # "fg_bg_embeddings": fg_bg_embeddings,
+                # "query_languagebind_feats": query_languagebind_feats,
+                # "support_languagebind_feats": support_languagebind_feats,
+                "text_embedding": text_embedding,
+                # "query_sam_proposal": query_sam_proposal,
+                # "support_sam_proposals": support_sam_proposals,
+                # "query_sam_feat": query_sam_feat,
+                # "support_sam_feats": support_sam_feats,
+                "query_sam_proposal": query_sam_proposal,
+                "query_sam_feat_low0123": query_sam_feat_low0123,
+                "query_sam_feat_last": query_sam_feat_last,
+                "support_sam_feats_last": support_sam_feats_last,
+                "query_sam_feat_each_proposal": query_sam_feat_each_proposal,
+                "support_sam_feat_each_proposal": support_sam_feat_each_proposal,
+                "query_languagebind_feats_each_proposal": query_languagebind_feats_each_proposal,
+                "support_languagebind_feats_each_proposal": support_languagebind_feats_each_proposal,
+                "voice_embedding": voice_embedding,
             }
             # print("fg", len(batch['fg_names']))
             # print(batch['fg_names'])
@@ -484,20 +545,227 @@ class DatasetPASCAL(Dataset):
 
         return mask, boundary
 
-    def load_frame(self, query_name, support_names):
+    # def load_frame(self, query_name, support_names):
 
-        if not self.if_predload:
-            query_img = self.read_img(query_name)
-            query_mask = self.read_mask(query_name)
-            support_imgs = [self.read_img(name) for name in support_names]
-            support_masks = [self.read_mask(name) for name in support_names]
+    #     if not self.if_predload:
+    #         query_img = self.read_img(query_name)
+    #         query_mask = self.read_mask(query_name)
+    #         support_imgs = [self.read_img(name) for name in support_names]
+    #         support_masks = [self.read_mask(name) for name in support_names]
+    #     else:
+    #         query_img = self.preloadings[query_name]['img']
+    #         query_mask = self.preloadings[query_name]['mask']
+    #         support_imgs = [self.preloadings[name]['img'] for name in support_names]
+    #         support_masks = [self.preloadings[name]['mask'] for name in support_names]
+    #     org_qry_imsize = query_img.size
+    #     return query_img, query_mask, support_imgs, support_masks, org_qry_imsize
+
+
+
+
+    # def load_frame(self, query_name, support_names):
+
+    #     if not self.if_predload:
+    #         # query_img = self.read_img(query_name)
+    #         query_img = self.read_img(query_name, self.query_type)
+            
+    #         query_mask = self.read_mask(query_name)
+    #         # support_imgs = [self.read_img(name) for name in support_names]
+    #         support_imgs = [self.read_img(name, self.support_type) for name in support_names]
+            
+    #         support_masks = [self.read_mask(name) for name in support_names]
+            
+            
+    #     else:
+    #         query_img = self.preloadings[query_name]['img']
+    #         query_mask = self.preloadings[query_name]['mask']
+    #         support_imgs = [self.preloadings[name]['img'] for name in support_names]
+    #         support_masks = [self.preloadings[name]['mask'] for name in support_names]
+    #     org_qry_imsize = query_img.size
+    #     return query_img, query_mask, support_imgs, support_masks, org_qry_imsize
+    
+    def pooling_sam_feats_with_sam_proposals(self, sam_feat, sam_proposal):
+        if len(sam_proposal) == 0:
+            pass
         else:
-            query_img = self.preloadings[query_name]['img']
-            query_mask = self.preloadings[query_name]['mask']
-            support_imgs = [self.preloadings[name]['img'] for name in support_names]
-            support_masks = [self.preloadings[name]['mask'] for name in support_names]
-        org_qry_imsize = query_img.size
-        return query_img, query_mask, support_imgs, support_masks, org_qry_imsize
+            for anno in sam_proposal:
+                mask = mask_utils.decode(ann['segmentation'])
+    
+    
+    
+
+    def padding_with_attention_mask(self, item, goal_length):
+        if item.size(0) > goal_length:
+            # Truncate if longer than goal_length
+            padded_item = item[:goal_length]
+            attention_mask = torch.zeros(goal_length).bool()
+        else:
+            # Pad if shorter than goal_length
+            padding_length = goal_length - item.size(0)
+            padded_item = torch.cat([item, torch.zeros(padding_length, item.size(1))], dim=0)
+            attention_mask = torch.cat([torch.zeros(item.size(0)), torch.ones(padding_length)], dim=0).bool()
+        return padded_item, attention_mask
+        
+        return padded_item, attention_mask
+    def load_frame(self, query_name, support_names):
+        
+        start_time = time.time()
+        
+        if self.query_type == "random":
+            query_type = np.random.choice(["natural","tir"])
+        else:
+            query_type = self.query_type
+        if self.support_type == "random":
+            support_type = np.random.choice(["natural","tir"])
+        else:
+            support_type = self.support_type
+        
+        query_img = self.read_img(query_name, query_type)
+        query_mask = self.read_mask(query_name)
+        org_qry_imsize = query_img.shape[:2]
+        
+        support_imgs = [self.read_img(name, support_type) for name in support_names]
+        support_masks = [self.read_mask(name) for name in support_names]
+        
+        # end_time = time.time()
+        # start_time = end_time
+        # print("load iamge time: ", end_time - start_time)
+        
+        # query_sam_proposal = self.read_sam_proposal(query_name, query_type) # list of masks
+        query_sam_proposal = torch.rand(64,128,128).bool()
+        # support_sam_proposals = [self.read_sam_proposal(name, support_type) for name in support_names]
+        
+        # query_sam_feat = self.read_sam_feat(query_name, query_type)
+        # keys = ["low0","low1","low2","low3"]
+        # query_sam_feat_low0123 = torch.cat([query_sam_feat[key] for key in keys],dim=0)
+        # query_sam_feat_last = query_sam_feat["last"]
+        query_sam_feat_low0123 = torch.rand(4, 1280,64, 64)
+        query_sam_feat_last = torch.rand(256,64, 64)
+        
+        # end_time = time.time()
+        # print("load sam feature time: ", end_time - start_time)
+        # start_time = end_time
+        
+        # support_sam_feats_last = [self.read_sam_feat(name, support_type)["last"] for name in support_names]
+        # support_sam_feats_last = torch.stack(support_sam_feats_last)
+        support_sam_feats_last = [torch.rand(256,64, 64) for name in support_names]
+                
+        goal_length = 64
+        
+        # query_sam_feat_each_proposal = self.read_proposal_sam_feat(query_name, query_type)
+        # query_sam_feat_each_proposal, query_sam_feat_each_proposal_mask = self.padding_with_attention_mask(query_sam_feat_each_proposal, goal_length)
+        
+        query_sam_feat_each_proposal = torch.rand(64, 256)
+        query_sam_feat_each_proposal_mask = torch.rand(64).bool()
+        
+
+        # support_sam_feat_each_proposal = [self.read_proposal_sam_feat(name, support_type) for name in support_names]
+        # tmp   = [self.padding_with_attention_mask(item, goal_length) for item in support_sam_feat_each_proposal]
+        # support_sam_feat_each_proposal = torch.stack([item[0] for item in tmp])
+        # support_sam_feat_each_proposal_mask = torch.stack([item[1] for item in tmp])
+        
+        support_sam_feat_each_proposal = torch.rand(1, 64, 256)
+        support_sam_feat_each_proposal_mask = torch.rand(1, 64).bool()
+        
+        # end_time = time.time()
+        # print("load sam_feat_each_proposal time: ", end_time - start_time)
+        # start_time = end_time
+        
+
+        
+        # query_languagebind_feats_each_proposal = self.read_proposal_lb_feat(query_name, query_type)
+        # query_languagebind_feats_each_proposal, query_languagebind_feats_each_proposal_mask = self.padding_with_attention_mask(query_languagebind_feats_each_proposal, goal_length)
+        
+        query_languagebind_feats_each_proposal = torch.rand(64, 768)
+        query_languagebind_feats_each_proposal_mask = torch.rand(64).bool()
+        
+        # support_languagebind_feats_each_proposal = [self.read_proposal_lb_feat(name, support_type) for name in support_names]
+        # tmp = [self.padding_with_attention_mask(item, goal_length) for item in support_languagebind_feats_each_proposal]
+        # support_languagebind_feats_each_proposal = torch.stack([item[0] for item in tmp])
+        # support_languagebind_feats_each_proposal_mask = torch.stack([item[1] for item in tmp])
+        support_languagebind_feats_each_proposal = torch.rand(1, 64, 768)
+        support_languagebind_feats_each_proposal_mask = torch.rand(1, 64).bool()
+        
+        # end_time = time.time()
+        # print("load languagebind_feats_each_proposal time: ", end_time - start_time)
+        # start_time = end_time
+         
+                                
+        
+        # return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat, support_sam_feats, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal
+        
+        return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal
+    
+    
+    
+    def read_sam_proposal(self, img_name, img_type):
+        if img_type == "natural":
+            proposal_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/sam_proposals_vit_h')
+        elif img_type == "tir":
+            proposal_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/sam_proposals_vit_h')
+        _path = os.path.join(proposal_dirpath, img_name + '.json')
+        if not os.path.exists(_path):
+            print("Warning: {} not exists".format(_path))
+            print("Use the default proposal")
+            _path = os.path.join(proposal_dirpath, os.listdir(proposal_dirpath)[0])
+
+        with open(_path, 'r') as f:
+            sam_proposal = json.load(f)
+            
+        # return sam_proposal
+        all_m = []
+        for ann in sorted(sam_proposal, key=(lambda x: x['area']), reverse=True):
+            m = mask_utils.decode(ann['segmentation'])
+            all_m.append(torch.tensor(m))
+        
+        # padding or truncate to goal length
+        goal_length = 64
+        if len(all_m) > goal_length:
+            all_m = all_m[:goal_length]
+        else:
+            padding_length = goal_length - len(all_m)
+            for i in range(padding_length):
+                all_m.append(torch.zeros_like(all_m[0]))
+            
+        return torch.stack(all_m)
+        
+        
+        
+            
+    
+    def read_sam_feat(self, img_name, img_type):
+        if img_type == "natural":
+            feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/sam_feats_vit_h_feat_low4_last')
+        else:
+            feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/sam_feats_vit_h_feat_low4_last')
+        _path = os.path.join(feat_dirpath, img_name + '.pth')
+        # print(_path)
+        sam_feat = torch.load(_path)
+        return sam_feat
+    
+    
+    def read_proposal_sam_feat(self, img_name, img_type):
+        if img_type == "natural":
+            feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/proposal_prototype')
+        else:
+            feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/proposal_prototype')
+        _path = os.path.join(feat_dirpath, img_name + '.pth')
+        # print(_path)
+        proposal_sam_protype = torch.load(_path)
+        return proposal_sam_protype
+    
+    
+    def read_proposal_lb_feat(self, img_name, img_type):
+        if img_type == "natural":
+            feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/proposals_lb_emb')
+        else:
+            feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/proposals_lb_emb')
+        _path = os.path.join(feat_dirpath, img_name + '.pth')
+        # print(_path)
+        item = torch.load(_path)
+        return item
+    
+
 
     # def read_mask(self, img_name):
     #     r"""Return segmentation mask in PIL Image"""
@@ -516,10 +784,18 @@ class DatasetPASCAL(Dataset):
     #     r"""Return RGB image in PIL Image"""
     #     return Image.open(os.path.join(self.img_path, img_name) + '.jpg')
 
-    def read_img(self, img_name):
+    # def read_img(self, img_name):
+    #     r"""Return RGB image in cv2"""
+    #     # return np.asarray(Image.open(os.path.join(self.img_path, img_name) + '.jpg'))
+    #     return cv2.cvtColor(cv2.imread(os.path.join(self.img_path, img_name) + '.jpg'), cv2.COLOR_BGR2RGB)
+
+    def read_img(self, img_name, img_type):
         r"""Return RGB image in cv2"""
         # return np.asarray(Image.open(os.path.join(self.img_path, img_name) + '.jpg'))
-        return cv2.cvtColor(cv2.imread(os.path.join(self.img_path, img_name) + '.jpg'), cv2.COLOR_BGR2RGB)
+        img_path = self.get_img_path(img_name, img_type)
+        # print(img_path)
+        return cv2.cvtColor(cv2.imread(img_path), cv2.COLOR_BGR2RGB)
+        # return cv2.cvtColor(cv2.imread(os.path.join(self.img_path, img_name) + '.jpg'), cv2.COLOR_BGR2RGB)
 
 
 
@@ -611,3 +887,68 @@ class DatasetPASCAL(Dataset):
         for img_name, img_class in self.img_metadata:
             img_metadata_classwise[img_class] += [img_name]
         return img_metadata_classwise
+
+
+if __name__ == '__main__':
+    import albumentations as A
+    from albumentations.pytorch import ToTensorV2
+    img_size= 512
+    mean=[0.48145466, 0.4578275, 0.40821073]
+    std=[0.26862954, 0.26130258, 0.27577711]
+    transform = A.Compose([
+            A.Resize(height=img_size, width=img_size, p=1.0),
+            A.Normalize(mean=mean, std=std), # 输入的是255级别的，normalize用到的mean, std 会乘以max value (255)
+            ToTensorV2(),
+        ])
+    # from torchvision import transforms
+    # transform = transforms.Compose(
+    #     [
+    #         transforms.Resize(size=(512, 512)),
+    #         transforms.ToTensor(),
+    #         transforms.Normalize([0.48145466, 0.4578275, 0.40821073], [0.26862954, 0.26130258, 0.27577711]),
+    #     ]
+    # )
+    # dataset = DatasetPASCAL('Datasets_HSN', 0, transform, 'trn', 1)
+    dataset = DatasetPASCAL(datapath='Datasets_HSN', fold=0, transform=transform, split='trn', shot=1, use_original_imgsize=False, preload=False, support_type="natural",query_type="natural")
+    
+    # dataset = DatasetPASCAL(datapath='Datasets_HSN', fold=0, transform=transform, split='trn', shot=1, use_original_imgsize=False, preload=False, support_type="natural",query_type="tir")
+    
+    # dataset = DatasetPASCAL(datapath='Datasets_HSN', fold=0, transform=transform, split='trn', shot=1, use_original_imgsize=False, preload=False, support_type="tir",query_type="natural")
+    
+    # dataset = DatasetPASCAL(datapath='Datasets_HSN', fold=0, transform=transform, split='trn', shot=1, use_original_imgsize=False, preload=False, support_type="random",query_type="random")
+    
+    print(len(dataset))
+    print(dataset.classes)
+
+    # exit()
+    dataloader = torch.utils.data.DataLoader(dataset, batch_size=4, shuffle=True, num_workers=8, pin_memory=False,prefetch_factor=4)
+
+    for batch in tqdm(dataloader):
+        print("batch['query_img'].shape)",batch['query_img'].shape)
+        print("batch['query_mask'].shape)",batch['query_mask'].shape)
+        print("batch['query_name']",batch['query_name'])
+        print("batch['support_imgs'].shape)",batch['support_imgs'].shape)
+        print("batch['support_masks'].shape)",batch['support_masks'].shape)
+        print("batch['support_names']",batch['support_names'])
+        print("batch['class_id']",batch['class_id'])
+        print("batch['query_path']",batch['query_path'])
+        print("batch['support_paths']",batch['support_paths'])
+        # print("batch['fg_name']",batch['fg_name'])
+        # print("batch['possible_bg_names']",batch['possible_bg_names'])
+        print("batch['edge'].shape",batch['edge'].shape)
+        print("batch['text_embedding'].shape",batch['text_embedding'].shape)
+        print("batch['voice_embedding'].shape",batch['voice_embedding'].shape)
+        
+
+        print("batch['query_sam_feat_last'].shape",batch['query_sam_feat_last'].shape)
+        print("batch['query_sam_feat_low0123'].shape",batch['query_sam_feat_low0123'].shape)
+        print("batch['support_sam_feats_last'].shape",batch['support_sam_feats_last'].shape)
+        print("batch['query_sam_proposal'].shape",batch['query_sam_proposal'].shape)    
+        
+
+        print("batch['query_sam_feat_each_proposal'].shape",batch['query_sam_feat_each_proposal'].shape)
+        print("batch['support_sam_feat_each_proposal'].shape",batch['support_sam_feat_each_proposal'].shape)
+        print("batch['query_languagebind_feats_each_proposal'].shape",batch['query_languagebind_feats_each_proposal'].shape)
+        print("batch['support_languagebind_feats_each_proposal'].shape",batch['support_languagebind_feats_each_proposal'].shape)
+        exit()
+

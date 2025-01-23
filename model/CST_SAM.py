@@ -28,6 +28,8 @@ import hashlib
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 # from .freq import FreqFusion, FreqFusion_v2
 
+from .block import modulate, AdaIN
+
 def unnorm(img,mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711]):
     device = img.device
     img = img * torch.tensor(std).view(1,3,1,1).to(device) + torch.tensor(mean).view(1,3,1,1).to(device)
@@ -186,12 +188,32 @@ class CST_SAM(nn.Module):
         for p in self.sam_model.parameters():## TODO check if this is necessary
             p.requires_grad = False
         self.sam_model.mask_decoder = MaskDecoderHQ(sam_type, self.sam_model.mask_decoder.state_dict()) # original mask decoder 的参数不训练，新增加的是可训练的
+        del self.sam_model.image_encoder
         
         self.cmp = CMP_module(args)
         # self.bst = BridgeSideTuning(args=args)
         # self.refiner = Refiner(sam_dim=768, vlm_dim=768, inter_channels=32)
         # self.refiner = Refiner(sam_channel=256, vlm_channel=768, inner_channel=128)
         self.refiner = Refiner(sam_channel=768, vlm_channel=768, inner_channel=128)
+        
+        sam_dim=256
+        lb_dim = 768
+        self.sam_vlm_fusion = AdaIN(x_dim=256, y_dim=768)
+        self.fg_learnable_token = nn.Parameter(torch.randn(1,1, sam_dim))
+        # self.fg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, sam_dim))
+        from grouped_query_attention_pytorch.attention import MultiheadGQA
+        self.fg_self_attn = MultiheadGQA(embed_dim=sam_dim, query_heads=8, kv_heads=2, dropout=0.2)
+        
+        self.text_learnable_token = nn.Parameter(torch.randn(1,1, lb_dim))
+        self.lb_self_attn = MultiheadGQA(embed_dim=lb_dim, query_heads=8, kv_heads=2, dropout=0.2)
+        
+        self.fc_layers = nn.Sequential(
+            nn.Linear(sam_dim+lb_dim, sam_dim),
+            nn.GELU())
+        
+        
+        # nn.MultiheadAttention
+        
 
 
 
@@ -875,6 +897,34 @@ class CST_SAM(nn.Module):
     
     # def get_languagebind_feats(self, batch):
     #     query_feat_vlm, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(batch["query_img"]) # [4 197 512], list: [4 197 768]
+    
+    
+    def sam_bl_fusion(self, sam_feats, languagebind_feats):
+        bs = sam_feats.shape[0]
+        if len(sam_feats.shape) == 4:
+            sam_feats = einops.rearrange(sam_feats, 'b k l c -> (b k l) c')
+            languagebind_feats = einops.rearrange(languagebind_feats, 'b k l c -> (b k l) c')
+            fusion_feats = self.sam_vlm_fusion(sam_feats, languagebind_feats)
+            fusion_feats = einops.rearrange(fusion_feats, '(b l) c -> b l c', b=bs)
+            return  fusion_feats
+            
+            
+        if len(sam_feats.shape) == 3:
+            sam_feats = einops.rearrange(sam_feats, 'b l c -> (b l) c')
+            languagebind_feats = einops.rearrange(languagebind_feats, 'b l c -> (b l) c')
+            fusion_feats = self.sam_vlm_fusion(sam_feats, languagebind_feats)
+            fusion_feats = einops.rearrange(fusion_feats, '(b l) c -> b l c', b=bs)
+            return  fusion_feats
+        
+        
+    def get_semantic_embedding(self, sam_feats, lb_feats):
+        x= torch.cat([sam_feats, lb_feats], dim=1)
+        x = self.fc_layers(x)
+        return x
+    
+    def get_dense_pe(self, semantic_embedding, query_sam_feat):
+        
+        pass
         
 
     def forward(self, batch, training,benchmark="pascal_all"):
@@ -882,19 +932,63 @@ class CST_SAM(nn.Module):
         bs = batch["query_img"].shape[0]
         img_size = batch["query_img"].shape[-2:]
         
+        # query_sam_lb_feats = self.sam_vlm_fusion(batch["query_sam_feat_each_proposal","query_languagebind_feats_each_proposal"])
+        
+        # query_sam_feats_25811, query_sam_feats_1234, support_sam_feats_25811, support_sam_feats_1234 = self.get_sam_feats(batch)
+        
+        support_sam_bl_fusion_each_proposal = self.sam_bl_fusion(batch["support_sam_feat_each_proposal"], batch["support_languagebind_feats_each_proposal"])
+        # print(support_sam_bl_fusion_each_proposal.shape) # 8 64 256
+        
+        
+        
+        support_sam_bl_fusion_each_proposal = torch.cat([self.fg_learnable_token.expand(bs, -1, -1),support_sam_bl_fusion_each_proposal], dim=1)
+        
+        support_sam_bl_fusion_each_proposal = self.fg_self_attn(support_sam_bl_fusion_each_proposal,support_sam_bl_fusion_each_proposal,support_sam_bl_fusion_each_proposal,need_weights=False)[0][:, 0] # 8 256
+        
+        # print(support_sam_bl_fusion_each_proposal.shape)
+        text_embedding = batch["text_embedding"]
+        # print(text_embedding.shape)
+        
+        lb_embedding = torch.cat([self.text_learnable_token.expand(bs, -1, -1),text_embedding[:,0:1,:],text_embedding[:,-10:,:],batch["voice_embedding"]], dim=1)
+        # print(lb_embedding.shape)
+        lb_embedding = self.lb_self_attn(lb_embedding,lb_embedding,lb_embedding,need_weights=False)[0][:, 0] # 8 768
+        
+        semantic_embedding = self.get_semantic_embedding(support_sam_bl_fusion_each_proposal, lb_embedding) # 8 256
+        
+        dense = self.get_dense_pe(semantic_embedding,batch["query_sam_feat"])
+        
+        
+        # sparse_embedding = 是一个list, 里面有batch个tensor, 其中例子给出的一个tensor是[1 23 256], 这个23是point 的数量，是可以变化的。 我这边可以建模为对应的部件的数量
+        
+        ## dense 的话，直接是一个tensor, batch, 256 64 64 
+        
+        # 还需要一个hq_token， 是 b 256 的tensor. 这个可以用增加的token来表示
+        
+
+                                 
+                               
+        
+        
+        
+        
+        
+        
+        
+        
+                
         with torch.no_grad():
             ## 文本原型
             # query_feat_vlm, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(batch["query_img"]) # [4 197 512], list: [4 197 768]
-            query_feat_vlm = batch["query_languagebind_feats"] # torch.Size([2, 768, 16, 16])
+            # query_feat_vlm = batch["query_languagebind_feats"] # torch.Size([2, 768, 16, 16])
             
             # text_feature = self.get_text_feature(benchmark, batch["fg_name"],bs,query_feat_vlm.device)
-            text_feature = batch["fg_bg_embeddings"] #  torch.Size([2, 21, 768])
+             #  torch.Size([B, 31, 768])
             
-            vlm_text_similarity = self.get_vlm_text_similarity(query_feat_vlm, text_feature, img_size)
+            # vlm_text_similarity = self.get_vlm_text_similarity(query_feat_vlm, text_feature, img_size)
             
             
-            self.vis_vlm_text_sim(batch["query_img"], vlm_text_similarity, batch, img_size)
-            exit()
+            # self.vis_vlm_text_sim(batch["query_img"], vlm_text_similarity, batch, img_size)
+            # exit()
             # print(similarity_map.shape)
             # torch.Size([4, 32, 32, 21])
             # query_feat_vlm = self.transform_features(query_feat_vlm, bs=bs).squeeze(1)  # 将序列的转化为spatial
