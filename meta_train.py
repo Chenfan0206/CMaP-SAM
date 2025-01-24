@@ -89,7 +89,7 @@ if __name__ == '__main__':
     parser.add_argument('--use_ignore', type=bool, default=True, help='Boundaries are not considered during pascal training')
 
     parser.add_argument('--vlm_backbone_type', type=str, default='languagebind', choices=["languagebind" ,"RN50", 'RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
-    parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
+    parser.add_argument('--sam_type', type=str, default='vit_h', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
     parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
     parser.add_argument('--attention_type', type=str, default="GQA",choices=["MHA","GQA","MLA"])
