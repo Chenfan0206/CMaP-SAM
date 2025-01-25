@@ -137,7 +137,8 @@ class MaskDecoderHQ(MaskDecoder):
                 hq_features += self.compress_vit_feat[i](vit_features)
         # for compatibility with the original SAM-HQ ckpt
         else:
-            vit_features = interm_embeddings[0].permute(0, 3, 1, 2)  # early-layer ViT feature, after 1st global attention block in ViT # 4 768 64 64
+            # vit_features = interm_embeddings[0].permute(0, 3, 1, 2)  # early-layer ViT feature, after 1st global attention block in ViT # 4 768 64 64
+            vit_features = interm_embeddings.permute(0, 3, 1, 2)  # early-layer ViT feature, after 1st global attention block in ViT # 4 768 64 64
             hq_features = self.embedding_encoder(image_embeddings) + self.compress_vit_feat(vit_features)
 
             #  4 32 256 256  # 4 32 256 256

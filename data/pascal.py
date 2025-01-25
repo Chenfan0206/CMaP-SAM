@@ -35,7 +35,6 @@ def compute_proposal_match_matrix(seg_masks, proposals, ratio_threshold=0.5):
     return match_matrix
 
 
-
 class DatasetPASCAL(Dataset):
     def __init__(self, datapath, fold, transform, split, shot, use_original_imgsize,preload=False, support_type="natural",query_type="natural"):
         self.split = 'val' if split in ['val', 'test'] else 'trn'
@@ -79,27 +78,42 @@ class DatasetPASCAL(Dataset):
         self.load_base_clabel = False
         self.classes =  ['airplane', 'bicycle', 'bird', 'boat', 'bottle', 'bus', 'car', 'cat', 'chair', 'cow', 'dining table', 'dog', 'horse', 'motorbike', 'person', 'potted plant', 'sheep', 'sofa', 'train', 'tv monitor']
         
+        
+        self.caching_feats()
+        
+        
+    def caching_feats(self):
+        print("caching feats...")
+        start_time = time.time()
         text_embedding_path = "Datasets_HSN/VOC2012/text_feats_fg_bg_description.pkl"
         self.text_embedding = torch.load(text_embedding_path)
         
         audio_embedding_path = "Datasets_HSN/VOC2012/audio/audio_embedding.pth"
-        # self.audio_embedding = torch.load(audio_embedding_path)   
-        self.audio_embedding = torch.rand(20, 768)     
-        # with open(_json_path, 'r') as f:
-        #     self.fg_bg_classes = json.load(f)
-        # fg_bg_embeddings_path = "Datasets_HSN/VOC2012/text_feats_fg_bg.pkl"
-        # self.fg_bg_embeddings = torch.load(fg_bg_embeddings_path)
+        self.audio_embedding = torch.load(audio_embedding_path)
         
-        # print("load all fg_bg_embeddings from {} ...".format(fg_bg_embeddings_path))    
-        # cache_feats = torch.load("Datasets_HSN/VOC2012/feats.pkl") 
-        # need_names = [item[0] for item in self.img_metadata]
-        # self.cache_feats= {}
-        # for name in need_names:
-        #     if name+".jpg" in cache_feats:
-        #         self.cache_feats[name] = cache_feats[name+".jpg"]
-        #         print("load cache feats for {}".format(name), len(self.cache_feats.keys()))
+        rgb_sam_proposal_proto_path = "Datasets_HSN/VOC2012/rgb_cache/proposal_prototype_npy/all_prototypes.npy"
+        self.rgb_sam_proposal_proto = torch.from_numpy(np.load(rgb_sam_proposal_proto_path)).float()
+        self.rgb_sam_proposal_proto_index_dict = np.load(rgb_sam_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
         
-      
+        tir_sam_proposal_proto_path = "Datasets_HSN/VOC2012/tir_cache/proposal_prototype_npy/all_prototypes.npy"
+        self.tir_sam_proposal_proto = torch.from_numpy(np.load(tir_sam_proposal_proto_path)).float()
+        self.tir_sam_proposal_proto_index_dict = np.load(tir_sam_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
+        
+        rgb_lb_proposal_proto_path = "Datasets_HSN/VOC2012/rgb_cache/proposals_lb_emb_npy/all_prototypes.npy"
+        self.rgb_lb_proposal_proto = torch.from_numpy(np.load(rgb_lb_proposal_proto_path)).float()
+        self.rgb_lb_proposal_proto_index_dict = np.load(rgb_lb_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
+        
+        tir_lb_proposal_proto_path = "Datasets_HSN/VOC2012/tir_cache/proposals_lb_emb_npy/all_prototypes.npy"
+        self.tir_lb_proposal_proto = torch.from_numpy(np.load(tir_lb_proposal_proto_path)).float()
+        self.tir_lb_proposal_proto_index_dict = np.load(tir_lb_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
+        
+        rgb_proposals_path = "Datasets_HSN/VOC2012/rgb_cache/sam_proposals_vit_h_npy/all_proposal.pth"
+        self.rgb_proposals = torch.load(rgb_proposals_path)
+        tir_proposals_path = "Datasets_HSN/VOC2012/tir_cache/sam_proposals_vit_h_npy/all_proposal.pth"
+        self.tir_proposals = torch.load(tir_proposals_path)
+        
+        print("caching feats done in ", time.time() - start_time)    
+        
 
     def get_img_path(self, img_name, img_type):
         if img_type == "natural":
@@ -145,66 +159,6 @@ class DatasetPASCAL(Dataset):
     def __len__(self):
         return len(self.img_metadata) if self.split == 'trn' else 1000
         # return len(self.img_metadata)//100 if self.split == 'trn' else 100
-
-
-    def convert_to_mask_c_0_to_21_ignore_novel(self, mask_c):
-        nclass_trn = self.nclass // self.nfolds
-        class_ids_val = [self.fold * nclass_trn + i for i in range(nclass_trn)]
-        class_ids_trn = [x for x in range(self.nclass) if x not in class_ids_val]
-
-        need_ignore = class_ids_val if self.split == 'trn' else class_ids_trn
-
-        for (
-            novel_id
-        ) in (
-            need_ignore
-        ):  # 这样做没有违反设定，novel_id在训练的时候被设置为0.不能设置为255，因为255是ignore。在meta-train中，如果novel被设置为255，是错误的。
-            mask_c[
-                mask_c == novel_id + 1
-            ] = 0  # 0 is background, 1-20 is the 20 classes.比如第0个fold,语义分割标签中的1-5是novel class，6-20是base class。由于FSS的fold-0是0-4. 所以这里要+1
-        return mask_c
-
-    def mask2box(self,mask):
-        # mask: numpy array, 1 is object, 0 is background
-        # Returns: new mask with the same size as the input mask, but the bounding box of the object is 1, the rest is 0
-        if mask.sum() == 0:
-            return mask
-        else:
-            mask = mask.astype(np.uint8)
-
-            ## perform the all max2box operation
-            tmp = mask
-            h_axis = np.sum(tmp, axis=1)
-            h_ind = np.nonzero(h_axis)
-            w_axis = np.sum(tmp, axis=0)
-            w_ind = np.nonzero(w_axis)
-            box = [h_ind[0][0], h_ind[0][-1], w_ind[0][0], w_ind[0][-1]]  # height0.height1,width0,width1
-            new_mask = np.zeros_like(mask)
-            new_mask[box[0]:box[1],box[2]:box[3]] = 1
-
-
-            # # perform the max2box operation for each object
-            # contours, hierarchy = cv2.findContours(mask, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
-            # new_mask = np.zeros_like(mask)
-            # for i in range(len(contours)):
-            #     x, y, w, h = cv2.boundingRect(contours[i])
-            #     new_mask[y:y+h,x:x+w] = 1
-
-
-            # ## save the mask and new_mask for debug
-            # save_dir = 'logs/debug/mask2box/contours'
-            # if not os.path.exists(save_dir):
-            #     os.makedirs(save_dir)
-            
-            # random_name = str(np.random.randint(100000))
-
-            # cv2.imwrite(os.path.join(save_dir,random_name+'_mask.png'),mask*255)
-            # cv2.imwrite(os.path.join(save_dir,random_name+'_new_mask.png'),new_mask*255)
-            # print('save mask and new_mask to {}'.format(save_dir))
-            
-
-            return new_mask
-        
 
 
     def disturb_mask(self,mask):
@@ -376,12 +330,7 @@ class DatasetPASCAL(Dataset):
         
         # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, query_sam_feat, support_sam_feats, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal = self.load_frame(query_name, support_names)
         
-        query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding = self.load_frame(query_name, support_names)
-
-
-
-
-
+        query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding  = self.load_frame(query_name, support_names)
       
         query_sam_proposal = torch.nn.functional.interpolate(query_sam_proposal.unsqueeze(0).float(),size=(128,128),mode='nearest').squeeze()
 
@@ -474,11 +423,9 @@ class DatasetPASCAL(Dataset):
 
         support_masks = torch.stack(support_masks)
         support_ignore_idxs = torch.stack(support_ignore_idxs)
-
-
-
+        
+        
         support_mask_proposal_correspondence = compute_proposal_match_matrix(support_masks, support_sam_proposals, ratio_threshold=0.5)
-
         
         if self.load_base_clabel:
             support_masks_c_0_to_21_ignore_novel = torch.stack(
@@ -517,14 +464,6 @@ class DatasetPASCAL(Dataset):
                 "support_masks_c_0_to_21_ignore_novel": support_masks_c_0_to_21_ignore_novel,
             }
         else:
-
-
-
-
-
-
-
-
         
         
         #  query_sam_proposal, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last
@@ -568,6 +507,17 @@ class DatasetPASCAL(Dataset):
                 "support_sam_proposal_is_padding": support_sam_proposal_is_padding,
                 "support_mask_proposal_correspondence": support_mask_proposal_correspondence,
             }
+            
+            
+            for k,v in batch.items():
+                if isinstance(v,torch.Tensor):
+                    if torch.isnan(v).any():
+                        print("nan in ",k)
+                        # print(v)
+                        # exit()
+            
+            
+            
             # print("fg", len(batch['fg_names']))
             # print(batch['fg_names'])
             # print("bg",len(batch['possible_bg_names']))
@@ -619,7 +569,14 @@ class DatasetPASCAL(Dataset):
     #         support_masks = [self.preloadings[name]['mask'] for name in support_names]
     #     org_qry_imsize = query_img.size
     #     return query_img, query_mask, support_imgs, support_masks, org_qry_imsize
-        
+    
+    def pooling_sam_feats_with_sam_proposals(self, sam_feat, sam_proposal):
+        if len(sam_proposal) == 0:
+            pass
+        else:
+            for anno in sam_proposal:
+                mask = mask_utils.decode(ann['segmentation'])
+    
     
     
 
@@ -635,10 +592,13 @@ class DatasetPASCAL(Dataset):
             attention_mask = torch.cat([torch.zeros(item.size(0)), torch.ones(padding_length)], dim=0).bool()
         return padded_item, attention_mask
         
-
+        return padded_item, attention_mask
     def load_frame(self, query_name, support_names):
         
-        start_time = time.time()
+        # print_time = True 
+        print_time = False
+        
+        
         
         if self.query_type == "random":
             query_type = np.random.choice(["natural","tir"])
@@ -649,129 +609,138 @@ class DatasetPASCAL(Dataset):
         else:
             support_type = self.support_type
         
+        start_time = time.time()
         query_img = self.read_img(query_name, query_type)
         query_mask = self.read_mask(query_name)
         org_qry_imsize = query_img.shape[:2]
         
         support_imgs = [self.read_img(name, support_type) for name in support_names]
         support_masks = [self.read_mask(name) for name in support_names]
+        if print_time:
+            print("load image time: ", time.time() - start_time)
         
-        # end_time = time.time()
-        # start_time = end_time
-        # print("load iamge time: ", end_time - start_time)
+        start_time = time.time()
+        query_sam_proposal, query_sam_proposal_is_padding = self.read_sam_proposal(query_name, query_type)
+        tmp = [self.read_sam_proposal(name, support_type) for name in support_names]
+        support_sam_proposals = torch.stack([item[0] for item in tmp])
+        support_sam_proposal_is_padding = torch.stack([item[1] for item in tmp])
+        if print_time:
+            print("load sam proposal time: ", time.time() - start_time)
         
-        # query_sam_proposal = self.read_sam_proposal(query_name, query_type) # list of masks
-        query_sam_proposal = torch.rand(64,128,128).bool()
-        k = random.randint(1, 64)  # Randomly choose how many True values
-        query_sam_proposal_is_padding = torch.cat([torch.ones(k, dtype=torch.bool), torch.zeros(64-k, dtype=torch.bool)])
-
-
-        support_sam_proposals = [torch.rand(64,128,128).bool() for name in support_names]
-        support_sam_proposals = torch.stack(support_sam_proposals)
-        # support_sam_proposals = [self.read_sam_proposal(name, support_type) for name in support_names]
-        ks = [random.randint(10, 20) for _ in range(len(support_names))]
-        support_sam_proposal_masks = [torch.cat([torch.ones(k, dtype=torch.bool), torch.zeros(64-k, dtype=torch.bool)]) for k in ks]
-        support_sam_proposal_is_padding = torch.stack(support_sam_proposal_masks)
-
-        # query_sam_feat = self.read_sam_feat(query_name, query_type)
-        # keys = ["low0","low1","low2","low3"]
-        # query_sam_feat_low0123 = torch.cat([query_sam_feat[key] for key in keys],dim=0)
-        # query_sam_feat_last = query_sam_feat["last"]
-        query_sam_feat_low0123 = torch.rand(4, 1280,64, 64)
-        query_sam_feat_last = torch.rand(256,64, 64)
         
-        # end_time = time.time()
-        # print("load sam feature time: ", end_time - start_time)
-        # start_time = end_time
         
-        # support_sam_feats_last = [self.read_sam_feat(name, support_type)["last"] for name in support_names]
-        # support_sam_feats_last = torch.stack(support_sam_feats_last)
-        support_sam_feats_last = [torch.rand(256,64, 64) for name in support_names]
-                
+        start_time = time.time()
+        query_sam_feat_last, query_sam_feat_low0123 = self.read_query_sam_feat(query_name, query_type)
+        support_sam_feats_last = torch.stack([self.read_support_sam_feat(name, support_type)for name in support_names])
+        if print_time:
+            print("load sam feature time: ", time.time() - start_time)
+    
+     
+        # padding or truncate to goal length
+        start_time = time.time()
         goal_length = 64
-        
-        # query_sam_feat_each_proposal = self.read_proposal_sam_feat(query_name, query_type)
-        # query_sam_feat_each_proposal, query_sam_feat_each_proposal_mask = self.padding_with_attention_mask(query_sam_feat_each_proposal, goal_length)
-        
-        query_sam_feat_each_proposal = torch.rand(64, 256)
-
+        query_sam_feat_each_proposal = self.read_proposal_sam_feat(query_name, query_type)
+        query_sam_feat_each_proposal, _ = self.padding_with_attention_mask(query_sam_feat_each_proposal, goal_length)
         
 
-        # support_sam_feat_each_proposal = [self.read_proposal_sam_feat(name, support_type) for name in support_names]
-        # tmp   = [self.padding_with_attention_mask(item, goal_length) for item in support_sam_feat_each_proposal]
-        # support_sam_feat_each_proposal = torch.stack([item[0] for item in tmp])
-        # support_sam_feat_each_proposal_mask = torch.stack([item[1] for item in tmp])
-        
-        support_sam_feat_each_proposal = torch.rand(1, 64, 256)
-
-
-
-        
-        # end_time = time.time()
-        # print("load sam_feat_each_proposal time: ", end_time - start_time)
-        # start_time = end_time
+        support_sam_feat_each_proposal = [self.read_proposal_sam_feat(name, support_type) for name in support_names]
+        tmp   = [self.padding_with_attention_mask(item, goal_length) for item in support_sam_feat_each_proposal]
+        support_sam_feat_each_proposal = torch.stack([item[0] for item in tmp])
+        # _ = torch.stack([item[1] for item in tmp])
+        if print_time:
+            print("load sam_feat_each_proposal time: ", time.time() - start_time)
         
 
+        start_time = time.time()        
+        query_languagebind_feats_each_proposal = self.read_proposal_lb_feat(query_name, query_type)
+        query_languagebind_feats_each_proposal, _ = self.padding_with_attention_mask(query_languagebind_feats_each_proposal, goal_length)
         
-        # query_languagebind_feats_each_proposal = self.read_proposal_lb_feat(query_name, query_type)
-        # query_languagebind_feats_each_proposal, query_languagebind_feats_each_proposal_mask = self.padding_with_attention_mask(query_languagebind_feats_each_proposal, goal_length)
-        
-        query_languagebind_feats_each_proposal = torch.rand(64, 768)
-
-
-        
-        # support_languagebind_feats_each_proposal = [self.read_proposal_lb_feat(name, support_type) for name in support_names]
-        # tmp = [self.padding_with_attention_mask(item, goal_length) for item in support_languagebind_feats_each_proposal]
-        # support_languagebind_feats_each_proposal = torch.stack([item[0] for item in tmp])
+        support_languagebind_feats_each_proposal = [self.read_proposal_lb_feat(name, support_type) for name in support_names]
+        tmp = [self.padding_with_attention_mask(item, goal_length) for item in support_languagebind_feats_each_proposal]
+        support_languagebind_feats_each_proposal = torch.stack([item[0] for item in tmp])
         # support_languagebind_feats_each_proposal_mask = torch.stack([item[1] for item in tmp])
-        support_languagebind_feats_each_proposal = torch.rand(1, 64, 768)
-        # support_languagebind_feats_each_proposal_mask = torch.rand(1, 64).bool()
-
         
-        # end_time = time.time()
-        # print("load languagebind_feats_each_proposal time: ", end_time - start_time)
-        # start_time = end_time
+
+        if print_time:
+            print("load languagebind_feats_each_proposal time: ", time.time() - start_time)
+        
+        # exit()
          
                                 
+        
+        return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding
     
-        # return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_mask, support_sam_proposal_masks
-
-        return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding
+    
     
     def read_sam_proposal(self, img_name, img_type):
-        if img_type == "natural":
-            proposal_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/sam_proposals_vit_h')
-        elif img_type == "tir":
-            proposal_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/sam_proposals_vit_h')
-        _path = os.path.join(proposal_dirpath, img_name + '.json')
-        if not os.path.exists(_path):
-            print("Warning: {} not exists".format(_path))
-            print("Use the default proposal")
-            _path = os.path.join(proposal_dirpath, os.listdir(proposal_dirpath)[0])
+        # if img_type == "natural":
+        #     proposal_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/sam_proposals_vit_h')
+        # elif img_type == "tir":
+        #     proposal_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/sam_proposals_vit_h')
+        # _path = os.path.join(proposal_dirpath, img_name + '.json')
+        # if not os.path.exists(_path):
+        #     print("Warning: {} not exists".format(_path))
+        #     print("Use the default proposal")
+        #     _path = os.path.join(proposal_dirpath, os.listdir(proposal_dirpath)[0])
 
-        with open(_path, 'r') as f:
-            sam_proposal = json.load(f)
+        # with open(_path, 'r') as f:
+        #     sam_proposal = json.load(f)
             
-        # return sam_proposal
-        all_m = []
-        for ann in sorted(sam_proposal, key=(lambda x: x['area']), reverse=True):
-            m = mask_utils.decode(ann['segmentation'])
-            all_m.append(torch.tensor(m))
+        # # return sam_proposal
+        # all_m = []
+        # for ann in sorted(sam_proposal, key=(lambda x: x['area']), reverse=True):
+        #     m = mask_utils.decode(ann['segmentation'])
+        #     all_m.append(torch.tensor(m))
         
-        # padding or truncate to goal length
-        goal_length = 64
-        if len(all_m) > goal_length:
-            all_m = all_m[:goal_length]
+        # # padding or truncate to goal length
+        # goal_length = 64
+        # if len(all_m) > goal_length:
+        #     all_m = all_m[:goal_length]
+        #     padding_mask = torch.zeros(goal_length, dtype=torch.bool)
+        # else:
+        #     padding_length = goal_length - len(all_m)
+        #     for i in range(padding_length):
+        #         all_m.append(torch.zeros_like(all_m[0]))
+        #     padding_mask = torch.cat([torch.zeros(len(all_m) - padding_length, dtype=torch.bool), 
+        #                             torch.ones(padding_length, dtype=torch.bool)])
+        # all_m = F.interpolate(torch.stack(all_m).unsqueeze(0).float(),size=(128,128),mode='nearest').squeeze(0)    
+        # return all_m, padding_mask
+        if img_type == "natural":
+            all_m, padding_mask = self.rgb_proposals[img_name]
+        elif img_type == "tir":
+            all_m, padding_mask = self.tir_proposals[img_name]
         else:
-            padding_length = goal_length - len(all_m)
-            for i in range(padding_length):
-                all_m.append(torch.zeros_like(all_m[0]))
-            
-        return torch.stack(all_m)
+            raise ValueError(f"Invalid image type: {img_type}")
+        
+        return all_m, padding_mask
         
         
         
             
+    
+    # def read_query_sam_feat(self, img_name, img_type):
+    #     if img_type == "natural":
+    #         feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/sam_feats_vit_h_feat_low4_last_npy')
+    #     else:
+    #         feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/sam_feats_vit_h_feat_low4_last_npy')
+    #     last_path = os.path.join(feat_dirpath, img_name + '_last.npy')
+    #     low0123_path = os.path.join(feat_dirpath, img_name + '_low0123.npy')
+    #     last = np.load(last_path)
+    #     low0123 = np.load(low0123_path)
+    #     return torch.from_numpy(last), torch.from_numpy(low0123)
+        
+        
+ 
+    # def read_support_sam_feat(self, img_name, img_type):
+    #     if img_type == "natural":
+    #         feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/sam_feats_vit_h_feat_low4_last_npy')
+    #     else:
+    #         feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/sam_feats_vit_h_feat_low4_last_npy')
+    #     last_path = os.path.join(feat_dirpath, img_name + '_last.npy')
+    #     # last = np.load(last_path)
+    #     return torch.from_numpy(np.load(last_path))
+    
+    
     
     def read_sam_feat(self, img_name, img_type):
         if img_type == "natural":
@@ -784,27 +753,46 @@ class DatasetPASCAL(Dataset):
         return sam_feat
     
     
+    
     def read_proposal_sam_feat(self, img_name, img_type):
+        # if img_type == "natural":
+        #     feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/proposal_prototype')
+        # else:
+        #     feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/proposal_prototype')
+        # _path = os.path.join(feat_dirpath, img_name + '.pth')
+        # # print(_path)
+        # proposal_sam_protype = torch.load(_path)
+        # return proposal_sam_protype
         if img_type == "natural":
-            feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/proposal_prototype')
+            _ids = self.rgb_sam_proposal_proto_index_dict[img_name]
+            proposal_sam_protype = self.rgb_sam_proposal_proto[_ids]
+        elif img_type == "tir":
+            _ids = self.tir_sam_proposal_proto_index_dict[img_name]
+            proposal_sam_protype = self.tir_sam_proposal_proto[_ids]
         else:
-            feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/proposal_prototype')
-        _path = os.path.join(feat_dirpath, img_name + '.pth')
-        # print(_path)
-        proposal_sam_protype = torch.load(_path)
+            raise ValueError(f"Invalid image type: {img_type}")
         return proposal_sam_protype
+
     
     
     def read_proposal_lb_feat(self, img_name, img_type):
+        # if img_type == "natural":
+        #     feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/proposals_lb_emb')
+        # else:
+        #     feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/proposals_lb_emb')
+        # _path = os.path.join(feat_dirpath, img_name + '.pth')
+        # # print(_path)
+        # item = torch.load(_path)
+        # return item
         if img_type == "natural":
-            feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/proposals_lb_emb')
+            _ids = self.rgb_lb_proposal_proto_index_dict[img_name]
+            item = self.rgb_lb_proposal_proto[_ids]
+        elif img_type == "tir":
+            _ids = self.tir_lb_proposal_proto_index_dict[img_name]
+            item = self.tir_lb_proposal_proto[_ids]
         else:
-            feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/proposals_lb_emb')
-        _path = os.path.join(feat_dirpath, img_name + '.pth')
-        # print(_path)
-        item = torch.load(_path)
+            raise ValueError(f"Invalid image type: {img_type}")
         return item
-    
 
 
     # def read_mask(self, img_name):

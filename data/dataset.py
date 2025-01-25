@@ -3,6 +3,8 @@ from torchvision import transforms
 from torch.utils.data import DataLoader
 
 from data.pascal import DatasetPASCAL
+# from data.pascal_random import DatasetPASCAL
+
 from data.coco import DatasetCOCO
 # from data.fss import DatasetFSS
 from data.deepglobe_v1 import DatasetDeepglobeV1
@@ -129,8 +131,12 @@ class FSSDataset:
             use_original_imgsize=cls.use_original_imgsize,
             preload=cls.preload,
         )
+        # dataloader = DataLoader(
+        #     dataset, batch_size=bsz, shuffle=shuffle, num_workers=4,prefetch_factor=2
+        # )
+        
         dataloader = DataLoader(
-            dataset, batch_size=bsz, shuffle=shuffle, num_workers=4,prefetch_factor=2
+            dataset, batch_size=bsz, shuffle=shuffle, num_workers=4, pin_memory=True
         )
 
         return dataloader
