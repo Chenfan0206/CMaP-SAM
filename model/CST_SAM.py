@@ -191,7 +191,7 @@ class CST_SAM(nn.Module):
         for p in self.sam_model.parameters():## TODO check if this is necessary
             p.requires_grad = False
         self.sam_model.mask_decoder = MaskDecoderHQ(sam_type, self.sam_model.mask_decoder.state_dict()) # original mask decoder 的参数不训练，新增加的是可训练的
-        del self.sam_model.image_encoder
+        # del self.sam_model.image_encoder
         
         self.cmp = CMP_module(args)
         # self.bst = BridgeSideTuning(args=args)
@@ -892,25 +892,33 @@ class CST_SAM(nn.Module):
         bs = batch["query_img"].shape[0]
         renorm_query_img = renorm(batch["query_img"])
         renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(1024,1024), mode='bilinear', align_corners=False)
-        query_sam_feats_25811, query_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_query_img)
+        query_sam_feat_low0, query_sam_feat_last = self.sam_model.image_encoder.forward_all_stage(renorm_query_img)
 
         renorm_support_img = renorm(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w'))
         renorm_support_img = torch.nn.functional.interpolate(renorm_support_img, size=(1024,1024), mode='bilinear', align_corners=False)
-        support_sam_feats_25811, support_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_support_img)
-        support_sam_feats_25811 = [einops.rearrange(item, '(b n) c h w -> b n c h w', b=bs) for item in support_sam_feats_25811]
-        support_sam_feats_1234 = [einops.rearrange(item, '(b n) c h w -> b n c h w', b=bs) for item in support_sam_feats_1234]
+        _, support_sam_feat_last = self.sam_model.image_encoder.forward_all_stage(renorm_support_img)
+        # support_sam_feat_low0 = einops.rearrange(support_sam_feat_low0, '(b n) c h w -> b n c h w', b=bs)
+        support_sam_feat_last = einops.rearrange(support_sam_feat_last, '(b n) c h w -> b n c h w', b=bs)
 
-        # torch.Size([2, 256, 64, 64])
-        # torch.Size([2, 256, 64, 64])
-        # torch.Size([2, 256, 64, 64])
-        # torch.Size([2, 256, 64, 64])
+        # support_sam_feats_25811, support_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_support_img)
 
-        # torch.Size([2, 768, 64, 64])
-        # torch.Size([2, 768, 64, 64])
-        # torch.Size([2, 768, 64, 64])
-        # torch.Size([2, 768, 64, 64])
-        # sam 的多一个维度， 是k-shot
-        return query_sam_feats_25811, query_sam_feats_1234, support_sam_feats_25811, support_sam_feats_1234
+        return query_sam_feat_low0, query_sam_feat_last, support_sam_feat_last
+
+
+        # support_sam_feats_25811 = [einops.rearrange(item, '(b n) c h w -> b n c h w', b=bs) for item in support_sam_feats_25811]
+        # support_sam_feats_1234 = [einops.rearrange(item, '(b n) c h w -> b n c h w', b=bs) for item in support_sam_feats_1234]
+
+        # # torch.Size([2, 256, 64, 64])
+        # # torch.Size([2, 256, 64, 64])
+        # # torch.Size([2, 256, 64, 64])
+        # # torch.Size([2, 256, 64, 64])
+
+        # # torch.Size([2, 768, 64, 64])
+        # # torch.Size([2, 768, 64, 64])
+        # # torch.Size([2, 768, 64, 64])
+        # # torch.Size([2, 768, 64, 64])
+        # # sam 的多一个维度， 是k-shot
+        # return query_sam_feats_25811, query_sam_feats_1234, support_sam_feats_25811, support_sam_feats_1234
     
     # def get_languagebind_feats(self, batch):
     #     query_feat_vlm, query_feat_stages_vlm  = self.vlm_backbone.encode_image_all_stage(batch["query_img"]) # [4 197 512], list: [4 197 768]
@@ -948,6 +956,9 @@ class CST_SAM(nn.Module):
         # print(benchmark)
         bs = batch["query_img"].shape[0]
         img_size = batch["query_img"].shape[-2:]
+
+        with torch.no_grad():
+            query_sam_feats_low0, query_sam_feat_last, support_sam_feats_last = self.get_sam_feats(batch)
 
 
         support_languagebind_feats_each_proposal = self.lb_dim_reduce_vision(batch["support_languagebind_feats_each_proposal"])
@@ -991,14 +1002,16 @@ class CST_SAM(nn.Module):
         # for i in range(bs):
         #     print(sparse_embedding[i].shape)
         
-        dense_embeddings = self.sn(batch["query_sam_feat_last"], semantic_embedding)
+        # dense_embeddings = self.sn(batch["query_sam_feat_last"], semantic_embedding)
+        dense_embeddings = self.sn(query_sam_feat_last, semantic_embedding)
 
-        interm_embeddings = batch["query_sam_feat_low0123"]
-        interm_embeddings = [interm_embeddings[:,i] for i in range(interm_embeddings.shape[1])]
-        interm_embeddings = [einops.rearrange(query_sam_feat, 'n c h w -> n h w c') for query_sam_feat in interm_embeddings]
+        # interm_embeddings = batch["query_sam_feat_low0123"]
+        interm_embeddings = query_sam_feats_low0
+        interm_embeddings = einops.rearrange(interm_embeddings, 'b c h w -> b h w c')
 
 
-        logits = self.forward_mask_decoder(query_feats=batch["query_sam_feat_last"] , q_sparse_em=sparse_embedding,q_dense_em= dense_embeddings,interm_embeddings=interm_embeddings , ori_size=(512, 512), hq_token_weight  = semantic_embedding)# 2 个 [1 1 256 256]
+
+        logits = self.forward_mask_decoder(query_feats=query_sam_feat_last , q_sparse_em=sparse_embedding,q_dense_em= dense_embeddings,interm_embeddings=interm_embeddings , ori_size=(512, 512), hq_token_weight  = semantic_embedding)# 2 个 [1 1 256 256]
 
 
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)

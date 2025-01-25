@@ -16,6 +16,7 @@ import time
 from pycocotools import mask as mask_utils
 import sys
 sys.path.append("/data1/chenshuai/projects_all/CSP_SAM")
+sys.path.append("/4thdd/Projects/CSP_SAM")
 from common.vis import Visualizer
 visualizer = Visualizer()
 visualizer.initialize(True)
@@ -107,9 +108,9 @@ class DatasetPASCAL(Dataset):
         self.tir_lb_proposal_proto = torch.from_numpy(np.load(tir_lb_proposal_proto_path)).float()
         self.tir_lb_proposal_proto_index_dict = np.load(tir_lb_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
         
-        rgb_proposals_path = "Datasets_HSN/VOC2012/rgb_cache/sam_proposals_vit_h_npy/all_proposal.pth"
+        rgb_proposals_path = "Datasets_HSN/VOC2012/rgb_cache/sam_proposals_vit_h_npy/all_proposal_resized_64.pth"
         self.rgb_proposals = torch.load(rgb_proposals_path)
-        tir_proposals_path = "Datasets_HSN/VOC2012/tir_cache/sam_proposals_vit_h_npy/all_proposal.pth"
+        tir_proposals_path = "Datasets_HSN/VOC2012/tir_cache/sam_proposals_vit_h_npy/all_proposal_resized_64.pth"
         self.tir_proposals = torch.load(tir_proposals_path)
         
         print("caching feats done in ", time.time() - start_time)    
@@ -330,7 +331,7 @@ class DatasetPASCAL(Dataset):
         
         # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, query_sam_feat, support_sam_feats, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal = self.load_frame(query_name, support_names)
         
-        query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding  = self.load_frame(query_name, support_names)
+        query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding  = self.load_frame(query_name, support_names)
       
         query_sam_proposal = torch.nn.functional.interpolate(query_sam_proposal.unsqueeze(0).float(),size=(128,128),mode='nearest').squeeze()
 
@@ -366,10 +367,6 @@ class DatasetPASCAL(Dataset):
 
         ## TODO: add the current image to the support set
 
-        if self.load_base_clabel:
-            query_mask_c_0_to_21_ignore_novel = self.convert_to_mask_c_0_to_21_ignore_novel(
-                query_cmask.clone()
-            )  # 是从语义分割标注中忽略的novel class，0-21，0是背景，1-20是base class， 和FSS的label不一样，区别在于+-1
 
         query_mask, query_ignore_idx = self.extract_ignore_idx(
             query_cmask.float(), class_sample
@@ -396,14 +393,6 @@ class DatasetPASCAL(Dataset):
             ).squeeze()
 
             
-            if self.load_base_clabel:
-                support_mask_c_0_to_21_ignore_novel = (
-                    self.convert_to_mask_c_0_to_21_ignore_novel(scmask.clone())
-                )
-
-                support_masks_c_0_to_21_ignore_novel_lists.append(
-                    support_mask_c_0_to_21_ignore_novel
-                )
 
             support_mask, support_ignore_idx = self.extract_ignore_idx(
                 scmask, class_sample
@@ -427,101 +416,53 @@ class DatasetPASCAL(Dataset):
         
         support_mask_proposal_correspondence = compute_proposal_match_matrix(support_masks, support_sam_proposals, ratio_threshold=0.5)
         
-        if self.load_base_clabel:
-            support_masks_c_0_to_21_ignore_novel = torch.stack(
-                support_masks_c_0_to_21_ignore_novel_lists
-            )
-
-        # batch = {'query_img': query_img,
-        #          'query_mask': query_mask,
-        #          'query_name': query_name,
-        #          'query_ignore_idx': query_ignore_idx,
-
-        #          'org_query_imsize': org_qry_imsize,
-
-        #          'support_imgs': support_imgs,
-        #          'support_masks': support_masks,
-        #          'support_names': support_names,
-        #          'support_ignore_idxs': support_ignore_idxs,
-
-        #          'class_id': torch.tensor(class_sample)}
-        if self.load_base_clabel:
-            batch = {
-                'query_img': query_img,
-                'query_mask': query_mask,
-                'query_name': query_name,
-                'query_ignore_idx': query_ignore_idx,
-                'query_path': os.path.join(self.img_path, query_name) + '.jpg',
-                'org_query_imsize': org_qry_imsize,
-                'support_imgs': support_imgs,
-                'support_masks': support_masks,
-                'support_names': support_names,
-                'support_ignore_idxs': support_ignore_idxs,
-                'class_id': torch.tensor(class_sample),
-                # 'ex_paths': ex_paths,
-                # 'ex_images': ex_images,
-                "query_mask_c_0_to_21_ignore_novel": query_mask_c_0_to_21_ignore_novel,
-                "support_masks_c_0_to_21_ignore_novel": support_masks_c_0_to_21_ignore_novel,
-            }
-        else:
         
-        
-        #  query_sam_proposal, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last
-        
-            batch = {
-                'query_img': query_img,
-                'query_mask': query_mask,
-                'query_name': query_name,
-                'query_ignore_idx': query_ignore_idx,
-                'query_path': os.path.join(self.img_path, query_name) + '.jpg',
-                'org_query_imsize': org_qry_imsize,
-                'support_imgs': support_imgs,
-                'support_masks': support_masks,
-                'support_names': support_names,
-                'support_paths': [os.path.join(self.img_path, name) + '.jpg' for name in support_names],
-                'support_ignore_idxs': support_ignore_idxs,
-                'class_id': torch.tensor(class_sample),
-                # 'ex_paths': ex_paths,
-                # 'ex_images': ex_images,
-                # "fg_name": self.classes[class_sample],
-                # "possible_bg_names": self.fg_bg_classes[self.classes[class_sample]],
-                "edge": torch.tensor(edge),
-                # "fg_bg_embeddings": fg_bg_embeddings,
-                # "query_languagebind_feats": query_languagebind_feats,
-                # "support_languagebind_feats": support_languagebind_feats,
-                "text_embedding": text_embedding,
-                # "query_sam_proposal": query_sam_proposal,
-                # "support_sam_proposals": support_sam_proposals,
-                # "query_sam_feat": query_sam_feat,
-                # "support_sam_feats": support_sam_feats,
-                "query_sam_proposal": query_sam_proposal,
-                "query_sam_feat_low0123": query_sam_feat_low0123,
-                "query_sam_feat_last": query_sam_feat_last,
-                "support_sam_feats_last": support_sam_feats_last,
-                "query_sam_feat_each_proposal": query_sam_feat_each_proposal,
-                "support_sam_feat_each_proposal": support_sam_feat_each_proposal,
-                "query_languagebind_feats_each_proposal": query_languagebind_feats_each_proposal,
-                "support_languagebind_feats_each_proposal": support_languagebind_feats_each_proposal,
-                "voice_embedding": voice_embedding,
-                "query_sam_proposal_is_padding": query_sam_proposal_is_padding,
-                "support_sam_proposal_is_padding": support_sam_proposal_is_padding,
-                "support_mask_proposal_correspondence": support_mask_proposal_correspondence,
+        batch = {
+            'query_img': query_img,
+            'query_mask': query_mask,
+            'query_name': query_name,
+            'query_ignore_idx': query_ignore_idx,
+            'query_path': os.path.join(self.img_path, query_name) + '.jpg',
+            'org_query_imsize': org_qry_imsize,
+            'support_imgs': support_imgs,
+            'support_masks': support_masks,
+            'support_names': support_names,
+            'support_paths': [os.path.join(self.img_path, name) + '.jpg' for name in support_names],
+            'support_ignore_idxs': support_ignore_idxs,
+            'class_id': torch.tensor(class_sample),
+            # 'ex_paths': ex_paths,
+            # 'ex_images': ex_images,
+            # "fg_name": self.classes[class_sample],
+            # "possible_bg_names": self.fg_bg_classes[self.classes[class_sample]],
+            "edge": torch.tensor(edge),
+            # "fg_bg_embeddings": fg_bg_embeddings,
+            # "query_languagebind_feats": query_languagebind_feats,
+            # "support_languagebind_feats": support_languagebind_feats,
+            "text_embedding": text_embedding,
+            # "query_sam_proposal": query_sam_proposal,
+            # "support_sam_proposals": support_sam_proposals,
+            # "query_sam_feat": query_sam_feat,
+            # "support_sam_feats": support_sam_feats,
+            "query_sam_proposal": query_sam_proposal,
+            "query_sam_feat_each_proposal": query_sam_feat_each_proposal,
+            "support_sam_feat_each_proposal": support_sam_feat_each_proposal,
+            "query_languagebind_feats_each_proposal": query_languagebind_feats_each_proposal,
+            "support_languagebind_feats_each_proposal": support_languagebind_feats_each_proposal,
+            "voice_embedding": voice_embedding,
+            "query_sam_proposal_is_padding": query_sam_proposal_is_padding,
+            "support_sam_proposal_is_padding": support_sam_proposal_is_padding,
+            "support_mask_proposal_correspondence": support_mask_proposal_correspondence,
             }
             
             
-            for k,v in batch.items():
-                if isinstance(v,torch.Tensor):
-                    if torch.isnan(v).any():
-                        print("nan in ",k)
-                        # print(v)
-                        # exit()
+        for k,v in batch.items():
+            if isinstance(v,torch.Tensor):
+                if torch.isnan(v).any():
+                    print("nan in ",k)
+                    # print(v)
+                    # exit()
             
-            
-            
-            # print("fg", len(batch['fg_names']))
-            # print(batch['fg_names'])
-            # print("bg",len(batch['possible_bg_names']))
-            # print(batch['possible_bg_names'])
+    
         return batch
 
     def extract_ignore_idx(self, mask, class_id):
@@ -570,15 +511,7 @@ class DatasetPASCAL(Dataset):
     #     org_qry_imsize = query_img.size
     #     return query_img, query_mask, support_imgs, support_masks, org_qry_imsize
     
-    def pooling_sam_feats_with_sam_proposals(self, sam_feat, sam_proposal):
-        if len(sam_proposal) == 0:
-            pass
-        else:
-            for anno in sam_proposal:
-                mask = mask_utils.decode(ann['segmentation'])
-    
-    
-    
+
 
     def padding_with_attention_mask(self, item, goal_length):
         if item.size(0) > goal_length:
@@ -629,11 +562,11 @@ class DatasetPASCAL(Dataset):
         
         
         
-        start_time = time.time()
-        query_sam_feat_last, query_sam_feat_low0123 = self.read_query_sam_feat(query_name, query_type)
-        support_sam_feats_last = torch.stack([self.read_support_sam_feat(name, support_type)for name in support_names])
-        if print_time:
-            print("load sam feature time: ", time.time() - start_time)
+        # start_time = time.time()
+        # query_sam_feat_last, query_sam_feat_low0123 = self.read_query_sam_feat(query_name, query_type)
+        # support_sam_feats_last = torch.stack([self.read_support_sam_feat(name, support_type)for name in support_names])
+        # if print_time:
+        #     print("load sam feature time: ", time.time() - start_time)
     
      
         # padding or truncate to goal length
@@ -668,7 +601,7 @@ class DatasetPASCAL(Dataset):
          
                                 
         
-        return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat_low0123, query_sam_feat_last, support_sam_feats_last, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding
+        return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding
     
     
     
@@ -951,7 +884,7 @@ if __name__ == '__main__':
     # exit()
     dataloader = torch.utils.data.DataLoader(dataset, batch_size=4, shuffle=True, num_workers=8, pin_memory=False,prefetch_factor=4)
 
-    for batch in tqdm(dataloader):
+    for idx, batch in enumerate(tqdm(dataloader)):
         print("batch['query_img'].shape)",batch['query_img'].shape)
         print("batch['query_mask'].shape)",batch['query_mask'].shape)
         print("batch['query_name']",batch['query_name'])
@@ -968,9 +901,9 @@ if __name__ == '__main__':
         print("batch['voice_embedding'].shape",batch['voice_embedding'].shape)
         
 
-        print("batch['query_sam_feat_last'].shape",batch['query_sam_feat_last'].shape)
-        print("batch['query_sam_feat_low0123'].shape",batch['query_sam_feat_low0123'].shape)
-        print("batch['support_sam_feats_last'].shape",batch['support_sam_feats_last'].shape)
+        # print("batch['query_sam_feat_last'].shape",batch['query_sam_feat_last'].shape)
+        # print("batch['query_sam_feat_low0123'].shape",batch['query_sam_feat_low0123'].shape)
+        # print("batch['support_sam_feats_last'].shape",batch['support_sam_feats_last'].shape)
         print("batch['query_sam_proposal'].shape",batch['query_sam_proposal'].shape)    
         
 
@@ -978,5 +911,5 @@ if __name__ == '__main__':
         print("batch['support_sam_feat_each_proposal'].shape",batch['support_sam_feat_each_proposal'].shape)
         print("batch['query_languagebind_feats_each_proposal'].shape",batch['query_languagebind_feats_each_proposal'].shape)
         print("batch['support_languagebind_feats_each_proposal'].shape",batch['support_languagebind_feats_each_proposal'].shape)
-        exit()
+        # exit()
 
