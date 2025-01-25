@@ -414,7 +414,7 @@ class DatasetPASCAL(Dataset):
         support_ignore_idxs = torch.stack(support_ignore_idxs)
         
         
-        support_mask_proposal_correspondence = compute_proposal_match_matrix(support_masks, support_sam_proposals, ratio_threshold=0.5)
+        support_mask_proposal_correspondence = compute_proposal_match_matrix(support_masks, support_sam_proposals, ratio_threshold=0.4)
         
         
         batch = {
@@ -472,44 +472,8 @@ class DatasetPASCAL(Dataset):
 
         return mask, boundary
 
-    # def load_frame(self, query_name, support_names):
-
-    #     if not self.if_predload:
-    #         query_img = self.read_img(query_name)
-    #         query_mask = self.read_mask(query_name)
-    #         support_imgs = [self.read_img(name) for name in support_names]
-    #         support_masks = [self.read_mask(name) for name in support_names]
-    #     else:
-    #         query_img = self.preloadings[query_name]['img']
-    #         query_mask = self.preloadings[query_name]['mask']
-    #         support_imgs = [self.preloadings[name]['img'] for name in support_names]
-    #         support_masks = [self.preloadings[name]['mask'] for name in support_names]
-    #     org_qry_imsize = query_img.size
-    #     return query_img, query_mask, support_imgs, support_masks, org_qry_imsize
 
 
-
-
-    # def load_frame(self, query_name, support_names):
-
-    #     if not self.if_predload:
-    #         # query_img = self.read_img(query_name)
-    #         query_img = self.read_img(query_name, self.query_type)
-            
-    #         query_mask = self.read_mask(query_name)
-    #         # support_imgs = [self.read_img(name) for name in support_names]
-    #         support_imgs = [self.read_img(name, self.support_type) for name in support_names]
-            
-    #         support_masks = [self.read_mask(name) for name in support_names]
-            
-            
-    #     else:
-    #         query_img = self.preloadings[query_name]['img']
-    #         query_mask = self.preloadings[query_name]['mask']
-    #         support_imgs = [self.preloadings[name]['img'] for name in support_names]
-    #         support_masks = [self.preloadings[name]['mask'] for name in support_names]
-    #     org_qry_imsize = query_img.size
-    #     return query_img, query_mask, support_imgs, support_masks, org_qry_imsize
     
 
 
@@ -524,8 +488,7 @@ class DatasetPASCAL(Dataset):
             padded_item = torch.cat([item, torch.zeros(padding_length, item.size(1))], dim=0)
             attention_mask = torch.cat([torch.zeros(item.size(0)), torch.ones(padding_length)], dim=0).bool()
         return padded_item, attention_mask
-        
-        return padded_item, attention_mask
+   
     def load_frame(self, query_name, support_names):
         
         # print_time = True 
@@ -651,29 +614,6 @@ class DatasetPASCAL(Dataset):
         
             
     
-    # def read_query_sam_feat(self, img_name, img_type):
-    #     if img_type == "natural":
-    #         feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/sam_feats_vit_h_feat_low4_last_npy')
-    #     else:
-    #         feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/sam_feats_vit_h_feat_low4_last_npy')
-    #     last_path = os.path.join(feat_dirpath, img_name + '_last.npy')
-    #     low0123_path = os.path.join(feat_dirpath, img_name + '_low0123.npy')
-    #     last = np.load(last_path)
-    #     low0123 = np.load(low0123_path)
-    #     return torch.from_numpy(last), torch.from_numpy(low0123)
-        
-        
- 
-    # def read_support_sam_feat(self, img_name, img_type):
-    #     if img_type == "natural":
-    #         feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/sam_feats_vit_h_feat_low4_last_npy')
-    #     else:
-    #         feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/sam_feats_vit_h_feat_low4_last_npy')
-    #     last_path = os.path.join(feat_dirpath, img_name + '_last.npy')
-    #     # last = np.load(last_path)
-    #     return torch.from_numpy(np.load(last_path))
-    
-    
     
     def read_sam_feat(self, img_name, img_type):
         if img_type == "natural":
@@ -688,14 +628,6 @@ class DatasetPASCAL(Dataset):
     
     
     def read_proposal_sam_feat(self, img_name, img_type):
-        # if img_type == "natural":
-        #     feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/proposal_prototype')
-        # else:
-        #     feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/proposal_prototype')
-        # _path = os.path.join(feat_dirpath, img_name + '.pth')
-        # # print(_path)
-        # proposal_sam_protype = torch.load(_path)
-        # return proposal_sam_protype
         if img_type == "natural":
             _ids = self.rgb_sam_proposal_proto_index_dict[img_name]
             proposal_sam_protype = self.rgb_sam_proposal_proto[_ids]
@@ -709,14 +641,7 @@ class DatasetPASCAL(Dataset):
     
     
     def read_proposal_lb_feat(self, img_name, img_type):
-        # if img_type == "natural":
-        #     feat_dirpath = self.img_path.replace('JPEGImages', 'rgb_cache/proposals_lb_emb')
-        # else:
-        #     feat_dirpath = self.img_path.replace('JPEGImages', 'tir_cache/proposals_lb_emb')
-        # _path = os.path.join(feat_dirpath, img_name + '.pth')
-        # # print(_path)
-        # item = torch.load(_path)
-        # return item
+
         if img_type == "natural":
             _ids = self.rgb_lb_proposal_proto_index_dict[img_name]
             item = self.rgb_lb_proposal_proto[_ids]
@@ -728,12 +653,7 @@ class DatasetPASCAL(Dataset):
         return item
 
 
-    # def read_mask(self, img_name):
-    #     r"""Return segmentation mask in PIL Image"""
-    #     mask = torch.tensor(
-    #         np.array(Image.open(os.path.join(self.ann_path, img_name) + '.png'))
-    #     )
-    #     return mask
+
 
     def read_mask(self, img_name):
         r"""Return segmentation mask in PIL Image"""
@@ -741,14 +661,6 @@ class DatasetPASCAL(Dataset):
         return mask
     
 
-    # def read_img(self, img_name):
-    #     r"""Return RGB image in PIL Image"""
-    #     return Image.open(os.path.join(self.img_path, img_name) + '.jpg')
-
-    # def read_img(self, img_name):
-    #     r"""Return RGB image in cv2"""
-    #     # return np.asarray(Image.open(os.path.join(self.img_path, img_name) + '.jpg'))
-    #     return cv2.cvtColor(cv2.imread(os.path.join(self.img_path, img_name) + '.jpg'), cv2.COLOR_BGR2RGB)
 
     def read_img(self, img_name, img_type):
         r"""Return RGB image in cv2"""

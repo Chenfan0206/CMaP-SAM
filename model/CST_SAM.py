@@ -27,6 +27,7 @@ import hashlib
 
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 # from .freq import FreqFusion, FreqFusion_v2
+from .contrastive_fusion import ContrastiveFusionModule
 
 from .block import modulate, AdaIN, SpatialNorm
 
@@ -158,30 +159,6 @@ def Weighted_GAP_Nway(supp_feat, mask):
 class CST_SAM(nn.Module):
     def __init__(self, args, vlm_backbone_type, sam_type):
         super(CST_SAM, self).__init__()
-
-        # 1. vlm_backbone network
-        # self.vlm_backbone_type = vlm_backbone_type        
-        
-        # # clip_type = {
-        # # # 'video': 'LanguageBind_Video_FT',  # also LanguageBind_Video
-        # # # 'audio': 'LanguageBind_Audio_FT',  # also LanguageBind_Audio
-        # # # 'thermal': 'LanguageBind_Thermal',
-        # # 'image': 'LanguageBind_Image',
-        # # # 'depth': 'LanguageBind_Depth',
-        # # }
-        # # from LanguageBind.languagebind import LanguageBind, to_device, transform_dict, LanguageBindImageTokenizer
-        # # self.vlm = LanguageBind(clip_type=clip_type, cache_dir='LanguageBind/cache_dir')
-        # # pretrained_ckpt = f'LanguageBind/LanguageBind_Image'
-        # # tokenizer = LanguageBindImageTokenizer.from_pretrained(pretrained_ckpt, cache_dir='LanguageBind/cache_dir/tokenizer_cache_dir')
-        # # modality_transform = {c: transform_dict[c](model.modality_config[c]) for c in clip_type.keys()}
-        
-        
-        
-        
-        # # self.vlm_backbone, _ = clip.load("CS-{}".format(vlm_backbone_type))
-        # for p in self.vlm_backbone.parameters():
-        #     p.requires_grad = False
-        # self.vlm_backbone.eval()
         
         
         sam_ckpts = {"vit_h": "pretrained/sam_vit_h_4b8939.pth",
@@ -194,10 +171,7 @@ class CST_SAM(nn.Module):
         # del self.sam_model.image_encoder
         
         self.cmp = CMP_module(args)
-        # self.bst = BridgeSideTuning(args=args)
-        # self.refiner = Refiner(sam_dim=768, vlm_dim=768, inter_channels=32)
-        # self.refiner = Refiner(sam_channel=256, vlm_channel=768, inner_channel=128)
-        # self.refiner = Refiner(sam_channel=768, vlm_channel=768, inner_channel=128)
+
         
         sam_dim=256
         lb_dim = 768
@@ -209,9 +183,7 @@ class CST_SAM(nn.Module):
 
         self.sam_vlm_fusion = AdaIN(x_dim=sam_dim, y_dim=sam_dim)
         self.fg_learnable_token = nn.Parameter(torch.randn(1,1, sam_dim))
-        # self.fg_learnable_token = nn.Parameter(torch.randn(1,args.num_learnable_token, sam_dim))
-        # from grouped_query_attention_pytorch.attention import MultiheadGQA
-        # self.fg_self_attn = MultiheadGQA(embed_dim=sam_dim, query_heads=8, kv_heads=2, dropout=0.2)
+
         self.fg_self_attn =nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.2)
         
         # self.text_learnable_token = nn.Parameter(torch.randn(1,1, lb_dim))
@@ -227,6 +199,8 @@ class CST_SAM(nn.Module):
             nn.GELU())
 
         self.sn = SpatialNorm(sam_dim, sam_dim)
+
+        self.contrastive_fusion = ContrastiveFusionModule(feat_dim=sam_dim, hidden_dim=sam_dim, num_heads=8, dropout=0.1, temperature=0.1)
         
         
         # nn.MultiheadAttention
@@ -971,6 +945,24 @@ class CST_SAM(nn.Module):
         # print(support_sam_bl_fusion_each_proposal.shape) # 8 64 256
 
         # support_input_mask_for_sa = einops.rearrange(batch["support_sam_proposal_masks"], 'b k l -> b (k l)')
+
+        support_mask_feat = 0
+
+
+
+        enhanced_support_feat, enhanced_positive_feats, loss = self.contrastive_fusion(
+                proposals_feats= support_sam_bl_fusion_each_proposal, 
+                support_mask_feat = support_mask_feat, 
+                positive_indices = batch["support_mask_proposal_correspondence"], 
+                padding_mask = batch["support_sam_proposal_is_padding"],
+                training=True
+    )
+
+
+
+
+
+
 
         support_input_mask_for_sa = einops.rearrange(batch["support_sam_proposal_is_padding"], 'b k l -> b (k l)')
 
