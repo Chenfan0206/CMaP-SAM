@@ -87,10 +87,10 @@ class DatasetPASCAL(Dataset):
         print("caching feats...")
         start_time = time.time()
         text_embedding_path = "Datasets_HSN/VOC2012/text_feats_fg_bg_description.pkl"
-        self.text_embedding = torch.load(text_embedding_path)
+        self.text_embedding = torch.load(text_embedding_path,weights_only=True)
         
         audio_embedding_path = "Datasets_HSN/VOC2012/audio/audio_embedding.pth"
-        self.audio_embedding = torch.load(audio_embedding_path)
+        self.audio_embedding = torch.load(audio_embedding_path,weights_only=True)
         
         rgb_sam_proposal_proto_path = "Datasets_HSN/VOC2012/rgb_cache/proposal_prototype_npy/all_prototypes.npy"
         self.rgb_sam_proposal_proto = torch.from_numpy(np.load(rgb_sam_proposal_proto_path)).float()
@@ -109,7 +109,7 @@ class DatasetPASCAL(Dataset):
         # self.tir_lb_proposal_proto_index_dict = np.load(tir_lb_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
         
         rgb_proposals_path = "Datasets_HSN/VOC2012/rgb_cache/sam_proposals_vit_h_npy/all_proposal_resized_64.pth"
-        self.rgb_proposals = torch.load(rgb_proposals_path)
+        self.rgb_proposals = torch.load(rgb_proposals_path,weights_only=True)
         # tir_proposals_path = "Datasets_HSN/VOC2012/tir_cache/sam_proposals_vit_h_npy/all_proposal_resized_64.pth"
         # self.tir_proposals = torch.load(tir_proposals_path)
         

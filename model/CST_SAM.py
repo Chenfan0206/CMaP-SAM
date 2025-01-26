@@ -173,7 +173,7 @@ class CST_SAM(nn.Module):
         self.sam_model.mask_decoder = MaskDecoderHQ(sam_type, self.sam_model.mask_decoder.state_dict()) # original mask decoder 的参数不训练，新增加的是可训练的
         # del self.sam_model.image_encoder
         
-        self.cmp = CMP_module(args)
+        # self.cmp = CMP_module(args)
 
         
         sam_dim=256
@@ -280,7 +280,7 @@ class CST_SAM(nn.Module):
         # self.vlm_backbone.eval()
         self.sam_model.eval()
         self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
-        self.cmp.train()
+        # self.cmp.train()
         # self.bst.train()
         # self.bst.domain_branch.eval()
         # self.refiner.train()
