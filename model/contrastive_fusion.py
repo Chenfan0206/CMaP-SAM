@@ -11,13 +11,13 @@ class ContrastiveFusionModule(nn.Module):
         
         # 特征映射层，添加归一化
         self.mapping = nn.Sequential(
-            nn.LayerNorm(feat_dim),
             nn.Linear(feat_dim, hidden_dim),
             nn.GELU(),
-            nn.LayerNorm(hidden_dim),
             nn.Linear(hidden_dim, feat_dim),
             nn.LayerNorm(feat_dim)
         )
+
+        self.pre_attention_norm = nn.LayerNorm(feat_dim)
         
         # Self-attention层
         self.self_attention = nn.MultiheadAttention(
@@ -26,19 +26,46 @@ class ContrastiveFusionModule(nn.Module):
             dropout=dropout,
             batch_first=True
         )
+
         
         # 添加attention后的归一化
         self.norm_after_attention = nn.LayerNorm(feat_dim)
         
         # 特征L2归一化层
         self.l2_norm = nn.LayerNorm(feat_dim)
+
+        self.init_weights()
+
+
+    def init_weights(self):
+        for m in self.modules():
+            if isinstance(m, nn.Linear):
+                nn.init.xavier_uniform_(m.weight)
+                if m.bias is not None:
+                    nn.init.constant_(m.bias, 0)
+            elif isinstance(m, nn.LayerNorm):
+                nn.init.constant_(m.weight, 1)
+                nn.init.constant_(m.bias, 0)
+            elif isinstance(m, nn.MultiheadAttention):
+                # 输入投影权重初始化
+                nn.init.xavier_uniform_(m.in_proj_weight)
+                # 输出投影权重初始化
+                nn.init.xavier_uniform_(m.out_proj.weight)
+                # 输入偏置初始化
+                if m.in_proj_bias is not None:
+                    nn.init.constant_(m.in_proj_bias, 0)
+                # 输出偏置初始化
+                if m.out_proj.bias is not None:
+                    nn.init.constant_(m.out_proj.bias, 0)
         
+
+
     def forward(self, proposals_feats, support_mask_feat, positive_indices, padding_mask, training=True):
         B, N, D = proposals_feats.shape
         
         # 首先对输入特征进行L2归一化
-        proposals_feats = F.normalize(proposals_feats, p=2, dim=-1)
-        support_mask_feat = F.normalize(support_mask_feat, p=2, dim=-1)
+        # proposals_feats = F.normalize(proposals_feats, p=2, dim=-1)
+        # support_mask_feat = F.normalize(support_mask_feat, p=2, dim=-1)
         
         num_positives = positive_indices.sum(dim=1)
         max_num_positives = num_positives.max().item()
@@ -55,35 +82,113 @@ class ContrastiveFusionModule(nn.Module):
         support_feats = support_mask_feat.unsqueeze(1)
         combined_feats = torch.cat([support_feats, positive_feats], dim=1)
         
-        attn_mask = torch.zeros(B, 1+max_num_positives, 1+max_num_positives).bool().to(support_feats.device)
+        padding_mask = torch.zeros(B, 1+max_num_positives).bool().to(support_feats.device)
         for b in range(B):
-            attn_mask[b, num_positives[b]+1:, :] = True
-            attn_mask[b, :, num_positives[b]+1:] = True
+            padding_mask[b, num_positives[b]+1:] = True
         
+        print(padding_mask.shape)
+
         enhanced_feats, _ = self.self_attention(
             combined_feats,
             combined_feats,
             combined_feats,
-            key_padding_mask=attn_mask.any(dim=-1)
+            key_padding_mask=padding_mask
         )
         
         # 添加attention后的归一化
-        enhanced_feats = self.norm_after_attention(enhanced_feats)
+        # enhanced_feats = self.norm_after_attention(enhanced_feats)
         
         enhanced_support_feat = enhanced_feats[:, 0]
         enhanced_positive_feats = enhanced_feats[:, 1:]
         
-        if not training:
-            return enhanced_support_feat, enhanced_positive_feats
+        # if not training:
+        #     return enhanced_support_feat, enhanced_positive_feats
             
         # 特征映射前先进行L2归一化
         mapped_support = self.mapping(enhanced_support_feat)
-        mapped_support = F.normalize(mapped_support, p=2, dim=-1)
-        
         mapped_positives = self.mapping(enhanced_positive_feats)
-        mapped_positives = F.normalize(mapped_positives, p=2, dim=-1)
+
+
+
+    # 收集所有批次的负样本及其对应的批次索引
+        all_negative_feats = []
+        batch_indices = []  # 记录每个负样本属于哪个批次
+        
+        for b in range(B):
+            # 获取有效的负样本mask
+            valid_mask = ~padding_mask[b]
+            neg_mask = ~positive_indices[b] & valid_mask
+            
+            # 获取负样本
+            neg_feat = proposals_feats[b][neg_mask]
+            
+            # 保存负样本和对应的批次索引
+            all_negative_feats.append(neg_feat)
+            batch_indices.extend([b] * len(neg_feat))
+        
+        # 将所有负样本堆叠在一起
+        all_negative_feats = torch.cat(all_negative_feats, dim=0)  # [total_neg, D]
+        batch_indices = torch.tensor(batch_indices, device=proposals_feats.device)  # [total_neg]
+        
+        # 一次性对所有负样本进行映射和归一化
+        mapped_all_negatives = self.mapping(all_negative_feats)  # [total_neg, D]
+        mapped_all_negatives = F.normalize(mapped_all_negatives, p=2, dim=-1)
+        
+        total_loss = 0
+        eps = 1e-6
+        
+        for b in range(B):
+            if num_positives[b] == 0:
+                continue
+                
+            anchor = mapped_support[b]  # [D]
+            positives = mapped_positives[b, :num_positives[b]]  # [num_pos, D]
+            
+            # 找出属于当前批次的负样本
+            batch_neg_mask = (batch_indices == b)
+            negatives = mapped_all_negatives[batch_neg_mask]  # [num_neg_for_this_batch, D]
+            
+            if len(negatives) == 0:
+                continue
+            
+            temperature = torch.clamp(self.temperature, min=0.001, max=0.5)
+            
+            # 计算相似度
+            l_pos = torch.einsum('d,nd->n', anchor, positives)  # [num_pos]
+            l_neg = torch.einsum('d,nd->n', anchor, negatives)  # [num_neg]
+            
+            # 计算对比损失
+            logits = torch.cat([l_pos, l_neg]) / temperature
+            exp_logits = torch.exp(logits - torch.max(logits))  # 数值稳定性
+            log_prob = torch.log(
+                (exp_logits[:len(l_pos)].sum() + eps) / (exp_logits.sum() + eps)
+            )
+            loss = -log_prob
+            
+            total_loss += loss
+        
+        avg_loss = total_loss / max(1, B)
+        
+        return enhanced_support_feat, enhanced_positive_feats, avg_loss
+
+
+
+
+
         
         negative_feats = []
+        negative_feats = []
+        max_neg_samples = 0  # 跟踪最大的negative样本数
+    
+        for b in range(B):
+            # 使用原始的positive_indices而不是padding_mask
+            neg_mask = ~positive_indices[b]
+            neg_feat = proposals_feats[b][neg_mask]
+            negative_feats.append(neg_feat)
+            max_neg_samples = max(max_neg_samples, len(neg_feat))
+
+
+
         for b in range(B):
             neg_mask = ~(positive_indices[b] | padding_mask[b])
             neg_feat = proposals_feats[b][neg_mask]

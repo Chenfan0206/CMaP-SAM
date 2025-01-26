@@ -96,22 +96,22 @@ class DatasetPASCAL(Dataset):
         self.rgb_sam_proposal_proto = torch.from_numpy(np.load(rgb_sam_proposal_proto_path)).float()
         self.rgb_sam_proposal_proto_index_dict = np.load(rgb_sam_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
         
-        tir_sam_proposal_proto_path = "Datasets_HSN/VOC2012/tir_cache/proposal_prototype_npy/all_prototypes.npy"
-        self.tir_sam_proposal_proto = torch.from_numpy(np.load(tir_sam_proposal_proto_path)).float()
-        self.tir_sam_proposal_proto_index_dict = np.load(tir_sam_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
+        # tir_sam_proposal_proto_path = "Datasets_HSN/VOC2012/tir_cache/proposal_prototype_npy/all_prototypes.npy"
+        # self.tir_sam_proposal_proto = torch.from_numpy(np.load(tir_sam_proposal_proto_path)).float()
+        # self.tir_sam_proposal_proto_index_dict = np.load(tir_sam_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
         
         rgb_lb_proposal_proto_path = "Datasets_HSN/VOC2012/rgb_cache/proposals_lb_emb_npy/all_prototypes.npy"
         self.rgb_lb_proposal_proto = torch.from_numpy(np.load(rgb_lb_proposal_proto_path)).float()
         self.rgb_lb_proposal_proto_index_dict = np.load(rgb_lb_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
         
-        tir_lb_proposal_proto_path = "Datasets_HSN/VOC2012/tir_cache/proposals_lb_emb_npy/all_prototypes.npy"
-        self.tir_lb_proposal_proto = torch.from_numpy(np.load(tir_lb_proposal_proto_path)).float()
-        self.tir_lb_proposal_proto_index_dict = np.load(tir_lb_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
+        # tir_lb_proposal_proto_path = "Datasets_HSN/VOC2012/tir_cache/proposals_lb_emb_npy/all_prototypes.npy"
+        # self.tir_lb_proposal_proto = torch.from_numpy(np.load(tir_lb_proposal_proto_path)).float()
+        # self.tir_lb_proposal_proto_index_dict = np.load(tir_lb_proposal_proto_path.replace("all_prototypes.npy","index_dict.npy"),allow_pickle=True).item()
         
         rgb_proposals_path = "Datasets_HSN/VOC2012/rgb_cache/sam_proposals_vit_h_npy/all_proposal_resized_64.pth"
         self.rgb_proposals = torch.load(rgb_proposals_path)
-        tir_proposals_path = "Datasets_HSN/VOC2012/tir_cache/sam_proposals_vit_h_npy/all_proposal_resized_64.pth"
-        self.tir_proposals = torch.load(tir_proposals_path)
+        # tir_proposals_path = "Datasets_HSN/VOC2012/tir_cache/sam_proposals_vit_h_npy/all_proposal_resized_64.pth"
+        # self.tir_proposals = torch.load(tir_proposals_path)
         
         print("caching feats done in ", time.time() - start_time)    
         
@@ -333,7 +333,9 @@ class DatasetPASCAL(Dataset):
         
         query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding  = self.load_frame(query_name, support_names)
       
-        query_sam_proposal = torch.nn.functional.interpolate(query_sam_proposal.unsqueeze(0).float(),size=(128,128),mode='nearest').squeeze()
+        # query_sam_proposal = torch.nn.functional.interpolate(query_sam_proposal.unsqueeze(0).float(),size=(128,128),mode='nearest').squeeze()
+
+
 
         if 'query' in what_image_to_disturb:
             query_img = self.disturb_image(query_img)
@@ -443,6 +445,7 @@ class DatasetPASCAL(Dataset):
             # "support_sam_proposals": support_sam_proposals,
             # "query_sam_feat": query_sam_feat,
             # "support_sam_feats": support_sam_feats,
+            "support_sam_proposals":support_sam_proposals,
             "query_sam_proposal": query_sam_proposal,
             "query_sam_feat_each_proposal": query_sam_feat_each_proposal,
             "support_sam_feat_each_proposal": support_sam_feat_each_proposal,

@@ -27,7 +27,8 @@ import hashlib
 
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 # from .freq import FreqFusion, FreqFusion_v2
-from .contrastive_fusion import ContrastiveFusionModule
+# from .contrastive_fusion import ContrastiveFusionModule
+from .contrastive_fusion_3 import ContrastiveFusionModule
 
 from .block import modulate, AdaIN, SpatialNorm
 
@@ -142,6 +143,8 @@ def Weighted_GAP(supp_feat, mask):
 
 
 def Weighted_GAP_Nway(supp_feat, mask):
+    # supp_feat: B N C H W
+    # mask: B N H W
     B, N, C, H, W = supp_feat.shape
     supp_feat = supp_feat.view(B * N, C, H, W)
     mask = mask.view(B * N, 1, H, W)
@@ -182,25 +185,26 @@ class CST_SAM(nn.Module):
 
 
         self.sam_vlm_fusion = AdaIN(x_dim=sam_dim, y_dim=sam_dim)
-        self.fg_learnable_token = nn.Parameter(torch.randn(1,1, sam_dim))
+        # self.fg_learnable_token = nn.Parameter(torch.randn(1,1, sam_dim))
 
-        self.fg_self_attn =nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.2)
+        # self.fg_self_attn =nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.2)
         
         # self.text_learnable_token = nn.Parameter(torch.randn(1,1, lb_dim))
         self.text_learnable_token = nn.Parameter(torch.randn(1,1, sam_dim))
 
         # self.lb_self_attn = MultiheadGQA(embed_dim=lb_dim, query_heads=8, kv_heads=2, dropout=0.2)
         # self.lb_self_attn =nn.MultiheadAttention(embed_dim=lb_dim, num_heads=8, dropout=0.2)
-        self.lb_self_attn =nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.2)
+        # self.lb_self_attn =nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.2)
 
         
         self.fc_layers = nn.Sequential(
             nn.Linear(sam_dim+sam_dim, sam_dim),
             nn.GELU())
-
         self.sn = SpatialNorm(sam_dim, sam_dim)
-
         self.contrastive_fusion = ContrastiveFusionModule(feat_dim=sam_dim, hidden_dim=sam_dim, num_heads=8, dropout=0.1, temperature=0.1)
+
+        # self.contrastive_fusion = ContrastiveFusionModule(feature_dim=sam_dim,  num_heads=8)
+
         
         
         # nn.MultiheadAttention
@@ -642,30 +646,7 @@ class CST_SAM(nn.Module):
 
         return fg_support_proto, bg_support_proto
 
-    
-    # def freq_fusion(self, support_feats, query_feats,bs,support_masks=None,is_training=False):
-    #     # support_feats = [einops.rearrange(item, '(b k) c h w -> b k c h w', b=bs) for item in support_feats]
-    #     query_feats = [item.unsqueeze(1) for item in query_feats]
-        
-    #     if support_masks is not None:
-    #         support_masks = F.interpolate(support_masks, size=support_feats[0].shape[-2:], mode='bilinear', align_corners=False)
-    #         support_feats = [item * support_masks.unsqueeze(2) for item in support_feats]
-    #     if support_feats[0].shape[2] == 768:
-    #         # support_feats, query_feats = self.freq_fusion_768(support_feats, query_feats)
-    #         query_feats = self.freq_fusion_768(support_feats, query_feats, is_training=is_training)
-    #     else:
-    #         support_feats, query_feats = self.freq_fusion_256(support_feats, query_feats, is_training=is_training)
-        
-    #     # support_feats = [einops.rearrange(item, 'b k c h w -> (b k) c h w', b=bs) for item in support_feats]
-    #     query_feats = [item.squeeze(1) for item in query_feats]
-
-    #     # for item in support_feats:
-    #     #     print(item.shape)
-    #     # for item in query_feats:
-    #     #     print(item.shape)
-    #     # exit()
-
-    #     return support_feats, query_feats    
+      
 
     def transform_features(self,x, bs):
         """Transform features from token to spatial representation
@@ -942,68 +923,24 @@ class CST_SAM(nn.Module):
 
         
         support_sam_bl_fusion_each_proposal = self.sam_bl_fusion(batch["support_sam_feat_each_proposal"], support_languagebind_feats_each_proposal)
-        # print(support_sam_bl_fusion_each_proposal.shape) # 8 64 256
 
-        # support_input_mask_for_sa = einops.rearrange(batch["support_sam_proposal_masks"], 'b k l -> b (k l)')
+        resized_support_masks = F.interpolate(batch["support_masks"], size=support_sam_feats_last.shape[-2:], mode='bilinear', align_corners=False)
 
-        support_mask_feat = 0
+        support_mask_feat = Weighted_GAP_Nway(support_sam_feats_last, resized_support_masks).squeeze(-1).squeeze(-1)
+        support_mask_feat = einops.rearrange(support_mask_feat, 'b n c -> (b n) c')
 
 
-
-        enhanced_support_feat, enhanced_positive_feats, loss = self.contrastive_fusion(
+        hq_token, sparse_embedding_list, constrastive_loss = self.contrastive_fusion(
                 proposals_feats= support_sam_bl_fusion_each_proposal, 
                 support_mask_feat = support_mask_feat, 
-                positive_indices = batch["support_mask_proposal_correspondence"], 
-                padding_mask = batch["support_sam_proposal_is_padding"],
-                training=True
-    )
-
-
-
-
-
-
-
-        support_input_mask_for_sa = einops.rearrange(batch["support_sam_proposal_is_padding"], 'b k l -> b (k l)')
-
-
-        support_sam_bl_fusion_each_proposal = torch.cat([self.fg_learnable_token.expand(bs, -1, -1),support_sam_bl_fusion_each_proposal], dim=1)
-
-        support_input_mask_for_sa = torch.cat([torch.zeros(bs,1).to(support_sam_bl_fusion_each_proposal.device), ~support_input_mask_for_sa], dim=1).bool()
-
-        support_sam_bl_fusion_each_proposal = self.fg_self_attn(support_sam_bl_fusion_each_proposal,support_sam_bl_fusion_each_proposal,support_sam_bl_fusion_each_proposal,need_weights=False,key_padding_mask=support_input_mask_for_sa.T)[0]
-
-
-    
-        lb_embedding = torch.cat([self.text_learnable_token.expand(bs, -1, -1),text_embedding[:,0:1,:],text_embedding[:,-10:,:],voice_embedding.unsqueeze(1)], dim=1) # 2  13 768
-        lb_embedding = self.lb_self_attn(lb_embedding,lb_embedding,lb_embedding,need_weights=False,key_padding_mask=None)[0] # 2 13 768
-
-        
-        semantic_embedding = self.get_semantic_embedding(support_sam_bl_fusion_each_proposal[:, 0], lb_embedding[:, 0]) # b 256
-
-
-        sparse_embedding = []
-        for i in range(bs):
-            current_support = support_sam_bl_fusion_each_proposal[i]  # [65, 256]
-            current_mask = support_input_mask_for_sa[i]               # [65]            
-            valid_support = current_support[~current_mask]
-            current_lb = lb_embedding[i]
-            combined = torch.cat([valid_support, current_lb], dim=0)  # [num_valid+13, 256]
-            sparse_embedding.append(combined.unsqueeze(0))  
-        
-        # for i in range(bs):
-        #     print(sparse_embedding[i].shape)
-        
-        # dense_embeddings = self.sn(batch["query_sam_feat_last"], semantic_embedding)
-        dense_embeddings = self.sn(query_sam_feat_last, semantic_embedding)
-
-        # interm_embeddings = batch["query_sam_feat_low0123"]
+                positive_indices = batch["support_mask_proposal_correspondence"].squeeze(1),
+                padding_mask = batch["support_sam_proposal_is_padding"].squeeze(1),
+                training=True)
+        dense_embeddings = self.sn(query_sam_feat_last, hq_token)
         interm_embeddings = query_sam_feats_low0
         interm_embeddings = einops.rearrange(interm_embeddings, 'b c h w -> b h w c')
 
-
-
-        logits = self.forward_mask_decoder(query_feats=query_sam_feat_last , q_sparse_em=sparse_embedding,q_dense_em= dense_embeddings,interm_embeddings=interm_embeddings , ori_size=(512, 512), hq_token_weight  = semantic_embedding)# 2 个 [1 1 256 256]
+        logits = self.forward_mask_decoder(query_feats=query_sam_feat_last , q_sparse_em=sparse_embedding_list,q_dense_em= dense_embeddings,interm_embeddings=interm_embeddings , ori_size=(512, 512), hq_token_weight = hq_token)# 2 个 [1 1 256 256]
 
 
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
@@ -1022,7 +959,7 @@ class CST_SAM(nn.Module):
 
         # return logits
         # return [logits, logits_refine]
-        return [logits, logits]
+        return [logits, logits], constrastive_loss
     
     
 

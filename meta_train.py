@@ -92,7 +92,7 @@ if __name__ == '__main__':
     parser.add_argument('--sam_type', type=str, default='vit_h', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
     parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
-    parser.add_argument('--attention_type', type=str, default="GQA",choices=["MHA","GQA","MLA"])
+    # parser.add_argument('--attention_type', type=str, default="GQA",choices=["MHA","GQA","MLA"])
 
     parser.add_argument("--max_grad_norm", default=1.0, type=float, help="Max gradient norm.")
 
@@ -101,6 +101,8 @@ if __name__ == '__main__':
     parser.add_argument('--checkpoints_total_limit', type=int, default=100) # 保存的模型数量限制
     parser.add_argument('--extra_log_name', type=str, default='') # 梯度累积步数
     parser.add_argument('--val_interval', type=int, default=1000)
+
+    parser.add_argument("--weight_constrastive_loss", type=float, default=0.1, help="Weight of the constrastive loss.")
     
     args = parser.parse_args()
     
@@ -299,7 +301,9 @@ if __name__ == '__main__':
             with accelerator.accumulate(model):
                 batch = utils.to_accelerator(batch, accelerator)
                 # logit_mask= model(batch, training=True,benchmark=args.benchmark)
-                logit_masks= model(batch, training=True,benchmark=args.benchmark)
+                # logit_masks= model(batch, training=True,benchmark=args.benchmark)
+                logit_masks,contrastive_loss  = model(batch, training=True,benchmark=args.benchmark)
+
 
 
                 # # _logit_mask, logit_mask= model(batch, training=True)
@@ -310,7 +314,7 @@ if __name__ == '__main__':
                 logit_mask = ensemble_logits(logit_masks)
 
 
-                pred_mask = torch.sigmoid(logit_mask) > 0.5
+                pred_mask = torch.sigmoid(logit_mask) > 0.5 
                 pred_mask = pred_mask.float()
 
                 if accelerator.is_main_process:
@@ -326,6 +330,7 @@ if __name__ == '__main__':
                 # for weight, logit_mask in zip(weights, logit_masks):
                 #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
                 loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                loss = loss*(1-args.weight_constrastive_loss)  + contrastive_loss*args.weight_constrastive_loss
                 
                 optimizer.zero_grad()
                 accelerator.backward(loss)
@@ -376,7 +381,8 @@ if __name__ == '__main__':
                                 with torch.no_grad():
                                     # logit_mask= model(batch, training=False)
                                     # _logit_mask, logit_mask= model(batch, training=False)
-                                    logit_masks= model(batch, training=False,benchmark=val_benchmark)
+                                    # logit_masks= model(batch, training=False,benchmark=val_benchmark)
+                                    logit_masks,contrastive_loss  = model(batch, training=True,benchmark=args.benchmark)
                                     # logit_mask = logit_masks[-1]
                                     # logit_mask = torch.stack(logit_masks, dim=0).mean(dim=0)
                                     logit_mask = ensemble_logits(logit_masks)
@@ -397,6 +403,7 @@ if __name__ == '__main__':
                                     # for weight, logit_mask in zip(weights, logit_masks):
                                     #     loss += compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight) * weight
                                     loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                                    loss = loss*(1-args.weight_constrastive_loss)  + contrastive_loss*args.weight_constrastive_loss
 
                             
                         if accelerator.is_main_process:
