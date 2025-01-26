@@ -633,10 +633,10 @@ class DatasetPASCAL(Dataset):
     def read_proposal_sam_feat(self, img_name, img_type):
         if img_type == "natural":
             _ids = self.rgb_sam_proposal_proto_index_dict[img_name]
-            proposal_sam_protype = self.rgb_sam_proposal_proto[_ids]
+            proposal_sam_protype = self.rgb_sam_proposal_proto[_ids[0]:_ids[1]]
         elif img_type == "tir":
             _ids = self.tir_sam_proposal_proto_index_dict[img_name]
-            proposal_sam_protype = self.tir_sam_proposal_proto[_ids]
+            proposal_sam_protype = self.tir_sam_proposal_proto[_ids[0]:_ids[1]]
         else:
             raise ValueError(f"Invalid image type: {img_type}")
         return proposal_sam_protype
@@ -647,10 +647,10 @@ class DatasetPASCAL(Dataset):
 
         if img_type == "natural":
             _ids = self.rgb_lb_proposal_proto_index_dict[img_name]
-            item = self.rgb_lb_proposal_proto[_ids]
+            item = self.rgb_lb_proposal_proto[_ids[0]:_ids[1]]
         elif img_type == "tir":
             _ids = self.tir_lb_proposal_proto_index_dict[img_name]
-            item = self.tir_lb_proposal_proto[_ids]
+            item = self.tir_lb_proposal_proto[_ids[0]:_ids[1]]
         else:
             raise ValueError(f"Invalid image type: {img_type}")
         return item
