@@ -12,9 +12,12 @@ from common.evaluation import Evaluator
 from common import utils
 from data.dataset import FSSDataset
 from common.loss import compute_objective, compute_objective_multistage, ensemble_logits
-from model.CST_SAM import CST_SAM, unnorm
-from segment_anything import sam_model_registry
-from model.clip import clip
+# from model.CST_SAM import CST_SAM, unnorm
+from model.dfr import DFR
+from model.block import unnorm
+
+
+# from model.clip import clip
 
 from accelerate import Accelerator,DistributedDataParallelKwargs
 from accelerate.utils import ProjectConfiguration
@@ -146,7 +149,7 @@ if __name__ == '__main__':
         Logger.info(f"Logging to {project_dir}")
     
     # Model initialization
-    model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
+    model = DFR(args, args.vlm_backbone_type, args.sam_type)
     utils.set_model_mode(model, training=True)
     
     all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]

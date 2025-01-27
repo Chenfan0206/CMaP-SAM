@@ -33,15 +33,15 @@ class FSSDataset:
             "isic": DatasetISICV1,
             "pascal_all": DatasetPASCAL_All,
         }
-        ## 默认是CLIP 的mean 和 std
-        cls.img_mean = mean
-        cls.img_std = std
+        # ## 默认是CLIP 的mean 和 std
+        # cls.img_mean = mean
+        # cls.img_std = std
         
         # cls.img_mean = [0.48145466, 0.4578275, 0.40821073]
         # cls.img_std = [0.26862954, 0.26130258, 0.27577711]
 
-        # cls.img_mean = [0.485, 0.456, 0.406]
-        # cls.img_std = [0.229, 0.224, 0.225]
+        cls.img_mean = [0.485, 0.456, 0.406]
+        cls.img_std = [0.229, 0.224, 0.225]
         
         
         cls.datapath = datapath

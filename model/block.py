@@ -166,3 +166,61 @@ class HybridFusion(nn.Module):
 
 
 
+
+# def unnorm(img,mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711]):
+#     device = img.device
+#     img = img * torch.tensor(std).view(1,3,1,1).to(device) + torch.tensor(mean).view(1,3,1,1).to(device)
+#     return img
+
+def unnorm(img,mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]):
+    device = img.device
+    img = img * torch.tensor(std).view(1,3,1,1).to(device) + torch.tensor(mean).view(1,3,1,1).to(device)
+    return img
+
+
+
+def renorm(img, old_mean=[0.48145466, 0.4578275, 0.40821073], old_std=[0.26862954, 0.26130258, 0.27577711], new_mean= [0.485, 0.456, 0.406], new_std=[0.229, 0.224, 0.225]):
+    device = img.device
+    unnorm_img = unnorm(img, old_mean, old_std)
+    img = (unnorm_img - torch.tensor(new_mean).view(1,3,1,1).to(device)) / torch.tensor(new_std).view(1,3,1,1).to(device)
+    return img
+
+
+
+
+def fix_bn(m):
+    classname = m.__class__.__name__
+    if classname.find('BatchNorm') != -1:
+        m.eval()
+
+def Weighted_GAP(supp_feat, mask):
+    supp_feat = supp_feat * mask
+    feat_h, feat_w = supp_feat.shape[-2:][0], supp_feat.shape[-2:][1]
+    area = F.avg_pool2d(mask, (supp_feat.size()[2], supp_feat.size()[3])) * feat_h * feat_w + 0.0005
+    supp_feat = F.avg_pool2d(input=supp_feat, kernel_size=supp_feat.shape[-2:]) * feat_h * feat_w / area
+    return supp_feat
+
+
+def Weighted_GAP_Nway(supp_feat, mask):
+    # supp_feat: B N C H W
+    # mask: B N H W
+    B, N, C, H, W = supp_feat.shape
+    supp_feat = supp_feat.view(B * N, C, H, W)
+    mask = mask.view(B * N, 1, H, W)
+    supp_feat = supp_feat * mask
+    feat_h, feat_w = supp_feat.shape[-2:][0], supp_feat.shape[-2:][1]
+    area = F.avg_pool2d(mask, (feat_h, feat_w)) * feat_h * feat_w+ 0.0005
+    supp_feat = F.avg_pool2d(input=supp_feat, kernel_size=(feat_h, feat_w))* feat_h* feat_w/ area
+    supp_feat = supp_feat.view(B, N, C)
+    return supp_feat
+
+
+
+
+
+
+
+
+
+
+
