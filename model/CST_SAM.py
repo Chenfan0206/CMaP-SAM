@@ -29,7 +29,9 @@ from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 # from .freq import FreqFusion, FreqFusion_v2
 # from .contrastive_fusion import ContrastiveFusionModule
 from .contrastive_fusion_3 import ContrastiveFusionModule
-from .refinerv2 import Refiner
+# from .refinerv2 import Refiner
+from .refinerv3 import Refiner
+
 # from mmpretrain import get_model
 
 from .block import modulate, AdaIN, SpatialNorm
