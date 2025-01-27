@@ -251,31 +251,6 @@ if __name__ == '__main__':
     vlm_feats = torch.randn(num_layer, batch, vlm_channel, 32, 32)
     edge = torch.randn(batch, 3, 256, 256)
 
-
-    # refiner_single = RefinerSingleStage(sam_channel=sam_channel, vlm_channel=vlm_channel, inner_channel=inner_channel,stage_idx=0)
-    # ## print 参数数量
-    # num = sum([p.numel() for p in refiner_single.parameters()])
-    # print(num)
-    # out = refiner_single(sam_logit=sam_logit, text_prior=text_prior, sam_feat=sam_feats[0], kshot_prior=kshot_prior[0], vlm_feat=vlm_feats[0])
-    # print(out.shape)
-
-    # refiner_single = RefinerSingleStage(sam_channel=sam_channel, vlm_channel=vlm_channel, inner_channel=inner_channel,stage_idx=1)
-    # num = sum([p.numel() for p in refiner_single.parameters()])
-    # print(num)
-    # out = refiner_single(sam_logit=sam_logit, text_prior=text_prior, sam_feat=sam_feats[0], kshot_prior=kshot_prior[0], vlm_feat=vlm_feats[0],previous_feat=out)
-    # print(out.shape)
-
-    # refiner_single = RefinerSingleStage(sam_channel=sam_channel, vlm_channel=vlm_channel, inner_channel=inner_channel,stage_idx=2)
-    # num = sum([p.numel() for p in refiner_single.parameters()])
-    # print(num)
-    # out = refiner_single(sam_logit=sam_logit, text_prior=text_prior, sam_feat=sam_feats[0], kshot_prior=kshot_prior[0], vlm_feat=vlm_feats[0],previous_feat=out)
-    # print(out.shape)
-
-    # refiner_single = RefinerSingleStage(sam_channel=sam_channel, vlm_channel=vlm_channel, inner_channel=inner_channel,stage_idx=3)
-    # num = sum([p.numel() for p in refiner_single.parameters()])
-    # print(num)
-    # out = refiner_single(sam_logit=sam_logit, text_prior=text_prior, sam_feat=sam_feats[0], kshot_prior=kshot_prior[0], vlm_feat=vlm_feats[0],previous_feat=out,edge_feat=torch.randn(batch, inner_channel, 32, 32))
-    # print(out.shape)
     refiner = Refiner(sam_channel=sam_channel, vlm_channel=vlm_channel, inner_channel=inner_channel)
     print(sum([p.numel() for p in refiner.parameters()]))
     out = refiner(sam_logit=sam_logit, text_prior=text_prior, sam_feats=sam_feats, kshot_prior=kshot_prior, vlm_feats=vlm_feats, edge=edge)

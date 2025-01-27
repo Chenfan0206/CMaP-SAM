@@ -29,6 +29,8 @@ from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 # from .freq import FreqFusion, FreqFusion_v2
 # from .contrastive_fusion import ContrastiveFusionModule
 from .contrastive_fusion_3 import ContrastiveFusionModule
+from .refinerv2 import Refiner
+from mmpretrain import get_model
 
 from .block import modulate, AdaIN, SpatialNorm
 
@@ -173,7 +175,13 @@ class CST_SAM(nn.Module):
         self.sam_model.mask_decoder = MaskDecoderHQ(sam_type, self.sam_model.mask_decoder.state_dict()) # original mask decoder 的参数不训练，新增加的是可训练的
         # del self.sam_model.image_encoder
         
-        # self.cmp = CMP_module(args)
+
+        # self.image_encoder = get_model(vlm_backbone_type, pretrained=True)
+        # self.image_encoder.backbone.out_indices = [11]
+        # self.image_encoder.backbone.out_type = 'featmap'
+        # for p in self.image_encoder.parameters():
+        #     p.requires_grad = False
+        # self.image_encoder.eval()
 
         
         sam_dim=256
@@ -202,6 +210,10 @@ class CST_SAM(nn.Module):
             nn.GELU())
         self.sn = SpatialNorm(sam_dim, sam_dim)
         self.contrastive_fusion = ContrastiveFusionModule(feat_dim=sam_dim, hidden_dim=sam_dim, num_heads=8, dropout=0.1, temperature=0.1)
+        
+        
+        dino_channel = 768
+        self.refiner = Refiner(sam_channel=sam_dim, dino_channel=dino_channel, inner_channel=64, dropout=0.1)
 
         # self.contrastive_fusion = ContrastiveFusionModule(feature_dim=sam_dim,  num_heads=8)
 
@@ -858,7 +870,20 @@ class CST_SAM(nn.Module):
         # support_sam_feats_25811, support_sam_feats_1234 = self.sam_model.image_encoder.forward_all_stage(renorm_support_img)
 
         return query_sam_feat_low0, query_sam_feat_last, support_sam_feat_last
+    
+    def get_dino_feat(self, batch):
+        bs = batch["query_img"].shape[0]
+        renorm_query_img = renorm(batch["query_img"])
+        renorm_query_img = torch.nn.functional.interpolate(renorm_query_img, size=(896,896), mode='bilinear', align_corners=False)
+        query_dino = self.image_encoder.extract_feat(renorm_query_img)[-1]
 
+        renorm_support_img = renorm(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w'))
+        renorm_support_img = torch.nn.functional.interpolate(renorm_support_img, size=(896,896), mode='bilinear', align_corners=False)
+        support_dino = self.image_encoder.extract_feat(renorm_support_img)[-1]
+        support_dino = einops.rearrange(support_dino, '(b n) c h w -> b n c h w', b=bs)
+        
+        return query_dino, support_dino
+        
 
         # support_sam_feats_25811 = [einops.rearrange(item, '(b n) c h w -> b n c h w', b=bs) for item in support_sam_feats_25811]
         # support_sam_feats_1234 = [einops.rearrange(item, '(b n) c h w -> b n c h w', b=bs) for item in support_sam_feats_1234]
@@ -914,13 +939,12 @@ class CST_SAM(nn.Module):
 
         with torch.no_grad():
             query_sam_feats_low0, query_sam_feat_last, support_sam_feats_last = self.get_sam_feats(batch)
+            # query_dino, support_dino = self.get_dino_feat(batch) # batch, k-shot, c, h, w
 
 
         support_languagebind_feats_each_proposal = self.lb_dim_reduce_vision(batch["support_languagebind_feats_each_proposal"])
         text_embedding = self.lb_dim_reduce_text(batch["text_embedding"])
         voice_embedding = self.lb_dim_reduce_audio(batch["voice_embedding"])
-        
-
         
         support_sam_bl_fusion_each_proposal = self.sam_bl_fusion(batch["support_sam_feat_each_proposal"], support_languagebind_feats_each_proposal)
 
@@ -944,7 +968,9 @@ class CST_SAM(nn.Module):
 
 
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
-        # logits_refine = self.refine(logits=logits,text_prior=vlm_text_similarity[:,0:1],   query_feat_stages_vlm=query_feat_stages_vlm,query_sam_feats_25811=query_sam_feats_25811,kshot_prior=previous_visual_fg_similarity,edge=batch["edge"],x=renorm(batch["query_img"]))
+        logits_refine = self.refiner(sam_logit=logits, sam_feats=query_sam_feat_last,dino_feats = query_sam_feat_last, edge=batch["edge"], proposal = batch["query_sam_proposal"])
+                                     
+                                    
         # logits_refine = self.refiner(
         #     sam_logit=logits, 
         #     text_prior=vlm_text_similarity[:,0:1], 
@@ -959,7 +985,9 @@ class CST_SAM(nn.Module):
 
         # return logits
         # return [logits, logits_refine]
-        return [logits, logits], constrastive_loss
+        # return [logits, logits], constrastive_loss
+        return [logits, logits_refine], constrastive_loss
+    
     
     
 

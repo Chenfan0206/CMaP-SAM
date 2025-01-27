@@ -334,6 +334,9 @@ class DatasetPASCAL(Dataset):
         query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding  = self.load_frame(query_name, support_names)
       
         # query_sam_proposal = torch.nn.functional.interpolate(query_sam_proposal.unsqueeze(0).float(),size=(128,128),mode='nearest').squeeze()
+        
+        
+        # query_dino_feat, support_dino_feats = self.load_dino_feat(query_name, support_names)
 
 
 
@@ -455,6 +458,10 @@ class DatasetPASCAL(Dataset):
             "query_sam_proposal_is_padding": query_sam_proposal_is_padding,
             "support_sam_proposal_is_padding": support_sam_proposal_is_padding,
             "support_mask_proposal_correspondence": support_mask_proposal_correspondence,
+            # "query_dino_feat": query_dino_feat,
+            # "support_dino_feats": support_dino_feats
+            
+            
             }
             
             
@@ -491,6 +498,16 @@ class DatasetPASCAL(Dataset):
             padded_item = torch.cat([item, torch.zeros(padding_length, item.size(1))], dim=0)
             attention_mask = torch.cat([torch.zeros(item.size(0)), torch.ones(padding_length)], dim=0).bool()
         return padded_item, attention_mask
+    
+    
+    def load_dino_feat(self, query_name, support_names):
+        query_dino_path = "Datasets_HSN/VOC2012/rgb_dino_features/{}.pth".format(query_name)
+        query_dino_feat = torch.load(query_dino_path)
+        support_dino_paths = ["Datasets_HSN/VOC2012/rgb_dino_features/{}.pth".format(name) for name in support_names]
+        support_dino_feats = [torch.load(path) for path in support_dino_paths]
+        support_dino_feats = torch.stack(support_dino_feats)
+        return query_dino_feat, support_dino_feats
+        
    
     def load_frame(self, query_name, support_names):
         
@@ -826,5 +843,9 @@ if __name__ == '__main__':
         print("batch['support_sam_feat_each_proposal'].shape",batch['support_sam_feat_each_proposal'].shape)
         print("batch['query_languagebind_feats_each_proposal'].shape",batch['query_languagebind_feats_each_proposal'].shape)
         print("batch['support_languagebind_feats_each_proposal'].shape",batch['support_languagebind_feats_each_proposal'].shape)
-        # exit()
+                    # query_dino_feat, support_dino_feats
+
+        print("batch['query_dino_feat'].shape",batch['query_dino_feat'].shape)
+        print("batch['support_dino_feats'].shape",batch['support_dino_feats'].shape)
+        exit()
 
