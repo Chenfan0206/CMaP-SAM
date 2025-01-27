@@ -32,7 +32,7 @@ from .contrastive_fusion_3 import ContrastiveFusionModule
 # from .refinerv2 import Refiner
 from .refinerv3 import Refiner
 
-# from mmpretrain import get_model
+from mmpretrain import get_model
 
 from .block import modulate, AdaIN, SpatialNorm
 
@@ -178,12 +178,12 @@ class CST_SAM(nn.Module):
         # del self.sam_model.image_encoder
         
 
-        # self.image_encoder = get_model(vlm_backbone_type, pretrained=True)
-        # self.image_encoder.backbone.out_indices = [11]
-        # self.image_encoder.backbone.out_type = 'featmap'
-        # for p in self.image_encoder.parameters():
-        #     p.requires_grad = False
-        # self.image_encoder.eval()
+        self.image_encoder = get_model(vlm_backbone_type, pretrained=True)
+        self.image_encoder.backbone.out_indices = [11]
+        self.image_encoder.backbone.out_type = 'featmap'
+        for p in self.image_encoder.parameters():
+            p.requires_grad = False
+        self.image_encoder.eval()
 
         
         sam_dim=256
@@ -214,8 +214,8 @@ class CST_SAM(nn.Module):
         self.contrastive_fusion = ContrastiveFusionModule(feat_dim=sam_dim, hidden_dim=sam_dim, num_heads=8, dropout=0.1, temperature=0.1)
         
         
-        # dino_channel = 768
-        dino_channel = 256
+        dino_channel = 768
+        # dino_channel = 256
 
         self.refiner = Refiner(sam_channel=sam_dim, dino_channel=dino_channel, inner_channel=64, dropout=0.1)
 
@@ -308,7 +308,7 @@ class CST_SAM(nn.Module):
         # self.vlm_backbone.eval()
         self.sam_model.eval()
         # self.sam_model.mask_decoder.train(mode=True) # 新增加的参数是训练的
-        self.cmp.eval()
+        # self.cmp.eval()
         # self.cmp.freq_fusion_256.train()
         # self.cmp.freq_fusion_768.train()
         self.refiner.train()
@@ -943,7 +943,7 @@ class CST_SAM(nn.Module):
 
         with torch.no_grad():
             query_sam_feats_low0, query_sam_feat_last, support_sam_feats_last = self.get_sam_feats(batch)
-            # query_dino, support_dino = self.get_dino_feat(batch) # batch, k-shot, c, h, w
+            query_dino, support_dino = self.get_dino_feat(batch) # batch, k-shot, c, h, w
 
 
         support_languagebind_feats_each_proposal = self.lb_dim_reduce_vision(batch["support_languagebind_feats_each_proposal"])
@@ -972,8 +972,11 @@ class CST_SAM(nn.Module):
 
 
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
-        logits_refine = self.refiner(sam_logit=logits, sam_feats=query_sam_feat_last,dino_feats = query_sam_feat_last, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
-                                     
+        # logits_refine = self.refiner(sam_logit=logits, sam_feats=query_sam_feat_last,dino_feats = query_sam_feat_last, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
+
+
+
+        logits_refine = self.refiner(sam_logit=logits, sam_feats=query_sam_feat_last,dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())   
                                     
         # logits_refine = self.refiner(
         #     sam_logit=logits, 
