@@ -30,7 +30,7 @@ from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 # from .contrastive_fusion import ContrastiveFusionModule
 from .contrastive_fusion_3 import ContrastiveFusionModule
 from .refinerv2 import Refiner
-from mmpretrain import get_model
+# from mmpretrain import get_model
 
 from .block import modulate, AdaIN, SpatialNorm
 
@@ -212,7 +212,9 @@ class CST_SAM(nn.Module):
         self.contrastive_fusion = ContrastiveFusionModule(feat_dim=sam_dim, hidden_dim=sam_dim, num_heads=8, dropout=0.1, temperature=0.1)
         
         
-        dino_channel = 768
+        # dino_channel = 768
+        dino_channel = 256
+
         self.refiner = Refiner(sam_channel=sam_dim, dino_channel=dino_channel, inner_channel=64, dropout=0.1)
 
         # self.contrastive_fusion = ContrastiveFusionModule(feature_dim=sam_dim,  num_heads=8)
@@ -968,7 +970,7 @@ class CST_SAM(nn.Module):
 
 
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
-        logits_refine = self.refiner(sam_logit=logits, sam_feats=query_sam_feat_last,dino_feats = query_sam_feat_last, edge=batch["edge"], proposal = batch["query_sam_proposal"])
+        logits_refine = self.refiner(sam_logit=logits, sam_feats=query_sam_feat_last,dino_feats = query_sam_feat_last, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
                                      
                                     
         # logits_refine = self.refiner(

@@ -36,6 +36,7 @@ class Refiner(nn.Module):
 
     def forward(self, sam_logit, sam_feats, dino_feats, proposal, edge):
         # Upsample features to match sam_logit size if needed
+        sam_logit = torch.sigmoid(sam_logit)
         target_size = sam_logit.shape[-2:]
         
         # 1. Encode all inputs
@@ -48,7 +49,8 @@ class Refiner(nn.Module):
                                          size=target_size, mode='bilinear', align_corners=False)
         encoded_proposal = F.interpolate(self.proposal_encoder(proposal), 
                                        size=target_size, mode='bilinear', align_corners=False)
-        encoded_edge = self.edge_encoder(edge)
+        encoded_edge = F.interpolate(self.edge_encoder(edge), 
+                                  size=target_size, mode='bilinear', align_corners=False)
         
         # 2. Concatenate auxiliary features with dropout
         aux_feats = torch.cat([
