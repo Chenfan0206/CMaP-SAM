@@ -34,7 +34,7 @@ from .refinerv3 import Refiner
 
 from mmpretrain import get_model
 
-from .block import modulate, AdaIN, SpatialNorm
+from .block import modulate, AdaIN, SpatialNorm, similarity_map_to_points
 
 def unnorm(img,mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711]):
     device = img.device
@@ -221,7 +221,15 @@ class CST_SAM(nn.Module):
 
         # self.contrastive_fusion = ContrastiveFusionModule(feature_dim=sam_dim,  num_heads=8)
 
+        from .block import HybridFusion
+        self.dense_fusion = HybridFusion(channels=sam_dim)
+        self.kshot_weight = nn.Parameter(torch.tensor(1.0))
         
+        self.dense_embedding_fusion = nn.Sequential(
+            nn.Conv2d(sam_dim*2, sam_dim, kernel_size=3, padding=1, groups=8),
+            nn.GELU(),)
+        
+        # self.sparse_fusion = nn.MultiheadAttention(embed_dim=sam_dim, num_heads=8, dropout=0.1)
         
         # nn.MultiheadAttention
         
@@ -342,7 +350,7 @@ class CST_SAM(nn.Module):
 
     def get_visual_prototype_and_similarity(self, query_feat, support_feats, support_masks):
         _fg = []
-        _bg = []
+        # _bg = []
         # query_feat: [b c h w] 
         # support_masks B N H W
         # support_feats b n c h w
@@ -367,47 +375,49 @@ class CST_SAM(nn.Module):
         fg_sm = torch.where(torch.isnan(fg_sm.float()), torch.zeros_like(fg_sm), fg_sm)
         # fg_sm = fg_sm**2
 
-        bg_support_masks = 1 - fg_support_masks
-        bg_support_proto = Weighted_GAP_Nway(torch.relu(support_feats), bg_support_masks).squeeze(-1).squeeze(-1)
-        bg_support_proto_norm = bg_support_proto / bg_support_proto.norm(dim=2, keepdim=True)
+        # bg_support_masks = 1 - fg_support_masks
+        # bg_support_proto = Weighted_GAP_Nway(torch.relu(support_feats), bg_support_masks).squeeze(-1).squeeze(-1)
+        # bg_support_proto_norm = bg_support_proto / bg_support_proto.norm(dim=2, keepdim=True)
 
-        bg_sm = torch.einsum('b c h w, b n c -> b n h w', query_feat_norm, bg_support_proto_norm)
-        bg_sm = bg_sm* (1-fg_sm)
-        _max = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='max')
-        _min = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='min')
-        bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
-        bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
+        # bg_sm = torch.einsum('b c h w, b n c -> b n h w', query_feat_norm, bg_support_proto_norm)
+        # bg_sm = bg_sm* (1-fg_sm)
+        # _max = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='max')
+        # _min = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='min')
+        # bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
+        # bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
 
-        bg_sm = bg_sm* (1-fg_sm)
-        _max = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='max')
-        _min = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='min')
-        bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
-        bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
+        # bg_sm = bg_sm* (1-fg_sm)
+        # _max = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='max')
+        # _min = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='min')
+        # bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
+        # bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
 
 
         # fg_sm = self.affinity_enhance(Aqq, fg_sm)
         # bg_sm = self.affinity_enhance(Aqq, bg_sm)
 
         _fg.append(fg_sm)
-        _bg.append(bg_sm)
+        # _bg.append(bg_sm)
         for i in range(1):
             fg_sm = self.affinity_enhance(Aqq, fg_sm)
             _fg.append(fg_sm)
-            bg_sm = self.affinity_enhance(Aqq, bg_sm)
-            _bg.append(bg_sm)
+            # bg_sm = self.affinity_enhance(Aqq, bg_sm)
+            # _bg.append(bg_sm)
         
         tmp = self.affinity_enhance_qs(Aqs, fg_support_masks)
         _fg.append(tmp)
         _fg.append(self.affinity_enhance(Aqq, tmp))
 
-        tmp = self.affinity_enhance_qs(Aqs, bg_support_masks)
-        _bg.append(tmp)
-        _bg.append(self.affinity_enhance(Aqq, tmp))
+        # tmp = self.affinity_enhance_qs(Aqs, bg_support_masks)
+        # _bg.append(tmp)
+        # _bg.append(self.affinity_enhance(Aqq, tmp))
 
         # return fg_support_proto, bg_support_proto, fg_sm, bg_sm, Aqq
         # return fg_support_proto, bg_support_proto, fg_sm_qs, bg_sm_qs, Aqq
 
-        return fg_support_proto, bg_support_proto, torch.cat(_fg,dim=1), torch.cat(_bg,dim=1),Aqq
+        # return fg_support_proto, bg_support_proto, torch.cat(_fg,dim=1), torch.cat(_bg,dim=1),Aqq
+        return fg_support_proto, torch.cat(_fg,dim=1)
+    
 
         
 
@@ -819,7 +829,7 @@ class CST_SAM(nn.Module):
 
         return _fg, _bg
     
-    def visualize_similarity_maps(self, query_img, _fg, _bg, saved_dir='logs/lung/20241222-vis', prefix='pascal'):
+    def visualize_similarity_maps(self, query_img, _fg, saved_dir='logs/lung/20241222-vis', prefix='pascal'):
         """Visualize similarity maps alongside the original image
         
         Args:
@@ -841,19 +851,20 @@ class CST_SAM(nn.Module):
         fg_similarity_map_vis = (einops.rearrange(_fg, 'b n h w -> (b h) (n w)').detach().cpu().numpy()*255).astype('uint8')
         fg_similarity_map_vis = cv2.applyColorMap(fg_similarity_map_vis, cv2.COLORMAP_JET)
         fg_similarity_map_vis = cv2.resize(fg_similarity_map_vis, (unnorm_img_vis.shape[1]*num_fg_prior, unnorm_img_vis.shape[0]))
-        # Process background similarity maps
-        num_bg_prior = _bg.shape[1] 
-        bg_similarity_map_vis = (einops.rearrange(_bg, 'b n h w -> (b h) (n w)').detach().cpu().numpy()*255).astype('uint8')
-        bg_similarity_map_vis = cv2.applyColorMap(bg_similarity_map_vis, cv2.COLORMAP_JET)
-        bg_similarity_map_vis = cv2.resize(bg_similarity_map_vis, (unnorm_img_vis.shape[1]*num_bg_prior, unnorm_img_vis.shape[0]))
+        # # Process background similarity maps
+        # num_bg_prior = _bg.shape[1] 
+        # bg_similarity_map_vis = (einops.rearrange(_bg, 'b n h w -> (b h) (n w)').detach().cpu().numpy()*255).astype('uint8')
+        # bg_similarity_map_vis = cv2.applyColorMap(bg_similarity_map_vis, cv2.COLORMAP_JET)
+        # bg_similarity_map_vis = cv2.resize(bg_similarity_map_vis, (unnorm_img_vis.shape[1]*num_bg_prior, unnorm_img_vis.shape[0]))
 
         # # Combine visualizations
         # _all = [unnorm_img_vis, fg_similarity_map_vis, bg_similarity_map_vis]
         # for item in _all:
         #     print(item.shape)
         # exit()
-
-        vis = np.concatenate([unnorm_img_vis, fg_similarity_map_vis, bg_similarity_map_vis], axis=1)
+        # vis = np.concatenate([unnorm_img_vis, fg_similarity_map_vis, bg_similarity_map_vis], axis=1)
+        vis = np.concatenate([unnorm_img_vis, fg_similarity_map_vis], axis=1)
+        
         save_path = os.path.join(saved_dir, f"{prefix}_visual_similarity_A.jpg")
 
         cv2.imwrite(save_path, vis)
@@ -927,6 +938,38 @@ class CST_SAM(nn.Module):
         else:
             raise ValueError("sam_feats shape is not correct")
         
+    
+    
+    def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
+        sparse_embeddings, dense_embeddings = [], []
+        # fg_mean = fg_mask.mean(dim=1, keepdim=True)
+        for item in fg_mask: # batch 分开处理
+            this_batch_sparse_embeddings, this_batch_dense_embeddings = [], []
+            # 原来的是 1 32 32. 。现在的是 K 32 32
+            for _item in item:
+                _item = _item.unsqueeze(0)
+                points,labels = similarity_map_to_points(_item, (1024,1024), t=0.8, down_sample= int(_item.shape[-1]/16))
+                # print(len(points))
+                coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
+                labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
+                coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
+                mask_input = torch.nn.functional.interpolate(_item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
+                try:
+                    sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
+                except:
+                    sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
+                this_batch_sparse_embeddings.append(sparse_embedding)
+                this_batch_dense_embeddings.append(dense_embedding)
+            sparse_embeddings.append(this_batch_sparse_embeddings)
+            dense_embeddings.append(torch.cat(this_batch_dense_embeddings, dim=0))
+        dense_embeddings = torch.stack(dense_embeddings, dim=0)
+        dense_embeddings =  dense_embeddings[:,0,:,:]+ self.kshot_weight * self.dense_fusion(dense_embeddings)
+        sparse_embeddings = [item[0] for item in sparse_embeddings]
+        
+        return sparse_embeddings, dense_embeddings
+    
+    
+        
         
     def get_semantic_embedding(self, sam_feats, lb_feats):
         x= torch.cat([sam_feats, lb_feats], dim=1)
@@ -944,8 +987,28 @@ class CST_SAM(nn.Module):
         with torch.no_grad():
             query_sam_feats_low0, query_sam_feat_last, support_sam_feats_last = self.get_sam_feats(batch)
             query_dino, support_dino = self.get_dino_feat(batch) # batch, k-shot, c, h, w
+            
+            
+            # visual_fg_prototype, visual_bg_prototype, visual_fg_similarity,visual_bg_similarity, Aqq = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"])
+            # print(visual_fg_prototype.shape, visual_bg_prototype.shape, visual_fg_similarity.shape, visual_bg_similarity.shape, Aqq.shape)
+            
+            
+            visual_fg_prototype, visual_fg_similarity = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"])
+            
+            _sprase, _dense = self.similarity_2_points_2_sparse_dense(fg_mask=visual_fg_similarity, sam_prompt_encoder=self.sam_model.prompt_encoder)
 
+            
+            
+            
+            
+            
+            
+            # print(visual_fg_prototype.shape,  visual_fg_similarity.shape, Aqq.shape)
+            # self.visualize_similarity_maps(batch["query_img"], visual_fg_similarity, saved_dir='logs/dfr/20250127-vis', prefix='dino')
+            # exit()
 
+            
+            
         support_languagebind_feats_each_proposal = self.lb_dim_reduce_vision(batch["support_languagebind_feats_each_proposal"])
         text_embedding = self.lb_dim_reduce_text(batch["text_embedding"])
         voice_embedding = self.lb_dim_reduce_audio(batch["voice_embedding"])
@@ -964,7 +1027,19 @@ class CST_SAM(nn.Module):
                 positive_indices = batch["support_mask_proposal_correspondence"].squeeze(1),
                 padding_mask = batch["support_sam_proposal_is_padding"].squeeze(1),
                 training=True)
+        
+        all_sparse_embedding_list = []
+        for i in range(bs):
+            tmp = [_sprase[i], sparse_embedding_list[i]]
+            all_sparse_embedding_list.append(torch.cat(tmp, dim=1))
+            
+        sparse_embedding_list = all_sparse_embedding_list
+        
+
         dense_embeddings = self.sn(query_sam_feat_last, hq_token)
+        dense_embeddings = self.dense_embedding_fusion(torch.cat([_dense, dense_embeddings], dim=1))
+        
+        
         interm_embeddings = query_sam_feats_low0
         interm_embeddings = einops.rearrange(interm_embeddings, 'b c h w -> b h w c')
 
