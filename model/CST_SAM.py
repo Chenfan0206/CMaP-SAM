@@ -1051,7 +1051,7 @@ class CST_SAM(nn.Module):
 
 
 
-        logits_refine = self.refiner(sam_logit=logits, sam_feats=query_sam_feat_last,dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())   
+        logits_refine = self.refiner(sam_logit=logits, coarse_prior=visual_fg_similarity,sam_feats=query_sam_feat_last,dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())   
                                     
         # logits_refine = self.refiner(
         #     sam_logit=logits, 
