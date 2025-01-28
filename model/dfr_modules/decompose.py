@@ -2,7 +2,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from segment_anything import sam_model_registry
-from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 from mmpretrain import get_model
 import einops
 import os
@@ -24,7 +23,6 @@ class Decompose(nn.Module):
         }
         
         self.sam_model = sam_model_registry[sam_type](sam_ckpts[sam_type])
-        del self.sam_model.mask_decoder
 
         self.image_encoder = get_model(vlm_backbone_type, pretrained=True)
         self.image_encoder.backbone.out_indices = [11] # type: ignore
@@ -43,27 +41,22 @@ class Decompose(nn.Module):
 
     def get_sam_feats(self, batch):
         bs = batch["query_img"].shape[0]
-        # renorm_query_img = renorm(batch["query_img"])
-        renorm_query_img = torch.nn.functional.interpolate(batch["query_img"], size=(1024,1024), mode='bilinear', align_corners=False)
-        query_sam_feat_low0, query_sam_feat_last = self.sam_model.image_encoder.forward_all_stage(renorm_query_img)
+        query_sam_feat_low0, query_sam_feat_last = self.sam_model.image_encoder.forward_all_stage(torch.nn.functional.interpolate(batch["query_img"], size=(1024,1024), mode='bilinear', align_corners=False))
 
-        # renorm_support_img = renorm(einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w'))
-        renorm_support_img = torch.nn.functional.interpolate(batch["support_imgs"], size=(1024,1024), mode='bilinear', align_corners=False)
-        _, support_sam_feat_last = self.sam_model.image_encoder.forward_all_stage(renorm_support_img)
-        # support_sam_feat_low0 = einops.rearrange(support_sam_feat_low0, '(b n) c h w -> b n c h w', b=bs)
+        _support_img = einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')
+        _support_img = torch.nn.functional.interpolate(_support_img, size=(1024,1024), mode='bilinear', align_corners=False)
+        _, support_sam_feat_last = self.sam_model.image_encoder.forward_all_stage(_support_img)
         support_sam_feat_last = einops.rearrange(support_sam_feat_last, '(b n) c h w -> b n c h w', b=bs)
 
         return query_sam_feat_low0, query_sam_feat_last, support_sam_feat_last
         
     def get_dino_feat(self, batch):
         bs = batch["query_img"].shape[0]
-        # renorm_query_img = renorm(batch["query_img"])
-        renorm_query_img = torch.nn.functional.interpolate(batch["query_img"], size=(896,896), mode='bilinear', align_corners=False)
-        query_dino = self.image_encoder.extract_feat(renorm_query_img)[-1] # type: ignore
+        query_dino = self.image_encoder.extract_feat(torch.nn.functional.interpolate(batch["query_img"], size=(896,896), mode='bilinear', align_corners=False))[-1] # type: ignore
 
-        renorm_support_img = einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')
-        renorm_support_img = torch.nn.functional.interpolate(renorm_support_img, size=(896,896), mode='bilinear', align_corners=False)
-        support_dino = self.image_encoder.extract_feat(renorm_support_img)[-1] # type: ignore
+        _support_img = einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')
+        _support_img = torch.nn.functional.interpolate(_support_img, size=(896,896), mode='bilinear', align_corners=False)
+        support_dino = self.image_encoder.extract_feat(_support_img)[-1] # type: ignore
         support_dino = einops.rearrange(support_dino, '(b n) c h w -> b n c h w', b=bs)
         
         return query_dino, support_dino

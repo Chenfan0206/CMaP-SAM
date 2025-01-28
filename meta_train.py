@@ -106,10 +106,14 @@ if __name__ == '__main__':
     parser.add_argument('--val_interval', type=int, default=1000)
 
     parser.add_argument("--weight_constrastive_loss", type=float, default=0.1, help="Weight of the constrastive loss.")
+
+    parser.add_argument("--reference_mode", type=str, default="visual", choices=["audio", "text", "visual", "audio+visual", "audio+text", "visual+text", "audio+visual+text", "random"], help="Reference mode for the contrastive loss.")
     
     args = parser.parse_args()
     
     
+
+
     # possible_bg_names = {
     #     "pascal": "data/pascal_possible_bg_names.json",
     #     "coco": "data/coco_possible_bg_names.json",
@@ -156,7 +160,7 @@ if __name__ == '__main__':
         
     if args.load != '':
         Logger.info(f"Loading model from {args.load}")
-        model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
+        model.load_state_dict(safetensors.torch.load_file(args.load), strict=False) # type: ignore
 
 
     # trainable_state_dict = {k: v for k, v in model.state_dict().items() if k in all_trainable_parameter_name}
@@ -167,14 +171,11 @@ if __name__ == '__main__':
 
     ema_model = ExponentialMovingAverage(filter(lambda p: p.requires_grad, model.parameters()), decay=0.999)
 
-
-    cmp_trainable_num, cmp_fixed_num = 0, 0
-    sam_trainable_num, sam_fixed_num = 0, 0
-    refiner_trainable_num, refiner_fixed_num = 0, 0
-    vlm_trainable_num, vlm_fixed_num = 0, 0
-    freq_trainable_num, freq_fixed_num = 0, 0
-
-    items = ['cmp', 'sam', 'refiner', 'vlm', 'freq']
+    
+    items = ['Decompose', 'Fuse', 'Reconstruct']
+    Decopor_trainable_num, Decopor_fixed_num = 0, 0
+    Fuse_trainable_num, Fuse_fixed_num = 0, 0
+    Reconstruct_trainable_num, Reconstruct_fixed_num = 0, 0
 
     for name, p in model.named_parameters():
         n_param = model.state_dict()[name].view(-1).size(0)
@@ -182,52 +183,41 @@ if __name__ == '__main__':
         if p.requires_grad:
             for item in items:
                 if name.startswith(item):
-                    # Fix illegal augmented assignment
-                    if item == 'cmp':
-                        cmp_trainable_num += n_param
-                    elif item == 'sam':
-                        sam_trainable_num += n_param
-                        # Logger.info("{}_____{}".format(name, n_param))
-                    elif item == 'refiner':
-                        refiner_trainable_num += n_param
-                    elif item == 'vlm':
-                        vlm_trainable_num += n_param
-                    elif item == 'freq':
-                        freq_trainable_num += n_param
+                    if item == 'Decompose':
+                        Decopor_trainable_num += n_param
+                    elif item == 'Fuse':
+                        Fuse_trainable_num += n_param
+                    elif item == 'Reconstruct':
+                        Reconstruct_trainable_num += n_param
+                    else:
+                        print("name: ", name, "not in items", n_param)
                     # Logger.info("{}_____{}".format(name, n_param))
         else:
             for item in items:
                 if name.startswith(item):
-                    # Fix illegal augmented assignment
-                    if item == 'cmp':
-                        cmp_fixed_num += n_param
-                    elif item == 'sam':
-                        sam_fixed_num += n_param
-                    elif item == 'refiner':
-                        refiner_fixed_num += n_param
-                    elif item == 'vlm':
-                        vlm_fixed_num += n_param
-                    elif item == 'freq':
-                        freq_fixed_num += n_param
+                    if item == 'Decompose':
+                        Decopor_fixed_num += n_param
+                    elif item == 'Fuse':
+                        Fuse_fixed_num += n_param
+                    elif item == 'Reconstruct':
+                        Reconstruct_fixed_num += n_param
+                    else:
+                        print("name: ", name, "not in items", n_param)
                     # Logger.info("{}_____{}".format(name, n_param))
 
     # exit()
     if accelerator.is_main_process:
         Logger.info('Total parameters: {} M'.format(sum(p.numel() for p in model.parameters())/1e6))
+        Logger.info("-----------  trainable parameters  -----------")
         Logger.info('trainable parameters: {} M'.format(sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6))
+        Logger.info("Decopor_trainable_num: {} M".format(Decopor_trainable_num/1e6))
+        Logger.info("Fuse_trainable_num: {} M".format(Fuse_trainable_num/1e6))
+        Logger.info("Reconstruct_trainable_num: {} M".format(Reconstruct_trainable_num/1e6))
+        Logger.info("-----------  fixed parameters  -----------")
         Logger.info("fixed parameters: {} M".format(sum(p.numel() for p in model.parameters() if not p.requires_grad)/1e6))
-        Logger.info("-----------"*5)
-        Logger.info("sam_fixed_num: {} M".format(sam_fixed_num/1e6))
-        Logger.info("vlm_fixed_num: {} M".format(vlm_fixed_num/1e6))
-        Logger.info("cmp_fixed_num: {} M".format(cmp_fixed_num/1e6))
-        Logger.info("refiner_fixed_num: {} M".format(refiner_fixed_num/1e6))
-        Logger.info("freq_fixed_num: {} M".format(freq_fixed_num/1e6))
-        Logger.info("-----------"*5)
-        Logger.info("sam_trainable_num: {} M".format(sam_trainable_num/1e6))
-        Logger.info("vlm_trainable_num: {} M".format(vlm_trainable_num/1e6))
-        Logger.info('cmp_trainable_num: {} M'.format(cmp_trainable_num/1e6))
-        Logger.info('refiner_trainable_num: {} M'.format(refiner_trainable_num/1e6))
-        Logger.info('freq_trainable_num: {} M'.format(freq_trainable_num/1e6))
+        Logger.info("Decopor_fixed_num: {} M".format(Decopor_fixed_num/1e6))
+        Logger.info("Fuse_fixed_num: {} M".format(Fuse_fixed_num/1e6))
+        Logger.info("Reconstruct_fixed_num: {} M".format(Reconstruct_fixed_num/1e6))
         Logger.info("-----------"*5)
     # exit()
    
@@ -305,7 +295,7 @@ if __name__ == '__main__':
                 batch = utils.to_accelerator(batch, accelerator)
                 # logit_mask= model(batch, training=True,benchmark=args.benchmark)
                 # logit_masks= model(batch, training=True,benchmark=args.benchmark)
-                logit_masks,contrastive_loss  = model(batch, training=True,benchmark=args.benchmark)
+                logit_masks, contrastive_loss  = model(batch, training=True,benchmark=args.benchmark)
 
 
 
@@ -317,7 +307,7 @@ if __name__ == '__main__':
                 logit_mask = ensemble_logits(logit_masks)
 
 
-                pred_mask = torch.sigmoid(logit_mask) > 0.5 
+                pred_mask = torch.sigmoid(logit_mask) > 0.5 # type: ignore # type ignore
                 pred_mask = pred_mask.float()
 
                 if accelerator.is_main_process:
@@ -391,7 +381,7 @@ if __name__ == '__main__':
                                     logit_mask = ensemble_logits(logit_masks)
 
 
-                                    pred_mask = torch.sigmoid(logit_mask) > 0.5
+                                    pred_mask = torch.sigmoid(logit_mask) > 0.5 # type: ignore # type ignore
                                     pred_mask = pred_mask.float()
                                     # loss = compute_objective(logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
                                     # loss_1 = compute_objective(_logit_mask, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
@@ -446,7 +436,7 @@ if __name__ == '__main__':
                     val_fb_iou = {}
 
                     for val_benchmark in val_benchmarks:
-                        val_avg_loss[val_benchmark] = utils.mean(average_meter_val_all[val_benchmark].loss_buf).mean()
+                        val_avg_loss[val_benchmark] = utils.mean(average_meter_val_all[val_benchmark].loss_buf).mean() # type: ignore # type ignore
                         val_miou[val_benchmark], val_fb_iou[val_benchmark] = average_meter_val_all[val_benchmark].compute_iou()
                         
                         Logger.info('{} ema epoch: {}, val_avg_loss: {:.4f}, val_miou: {:.2f}, val_fb_iou: {:.2f}'.format(val_benchmark ,epoch, val_avg_loss[val_benchmark], val_miou[val_benchmark], val_fb_iou[val_benchmark]))
@@ -486,7 +476,7 @@ if __name__ == '__main__':
 
                     fb_iou_dict = {'trn_fb_iou': trn_fb_iou}
                     fb_iou_dict.update({f'val_fb_iou_{val_benchmark}': val_fb_iou[val_benchmark] for val_benchmark in val_benchmarks})
-                    Logger.tbd_writer.add_scalars('data/fb_iou', fb_iou_dict, epoch)
+                    Logger.tbd_writer.add_scalars('data/fb_iou', fb_iou_dict, epoch) # type: ignore # type ignore 
                     Logger.tbd_writer.flush()
                     
 
