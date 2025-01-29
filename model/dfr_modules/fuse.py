@@ -4,7 +4,9 @@ import torch.nn.functional as F
 import einops
 import numpy as np
 from model.block import AdaIN, SpatialNorm, similarity_map_to_points, Weighted_GAP_Nway
-from model.contrastive_fusion_3 import ContrastiveFusionModule as ContrastiveFusionModule
+# from model.contrastive_fusion_3 import ContrastiveFusionModule as ContrastiveFusionModule
+from model.contrastive_fusion_4 import ContrastiveFusionModule as ContrastiveFusionModule
+
 
 
 class HybridFusion(nn.Module):
@@ -76,8 +78,10 @@ class HybridFusion(nn.Module):
 
 
 class Fuse(nn.Module):
-    def __init__(self, sam_dim, lb_dim):
+    def __init__(self, args,sam_dim, lb_dim):
         super(Fuse, self).__init__()
+
+        self.args = args
 
 
         # dino coarse prior
@@ -98,7 +102,7 @@ class Fuse(nn.Module):
             nn.Linear(sam_dim+sam_dim, sam_dim),
             nn.GELU())
         self.sn = SpatialNorm(sam_dim, sam_dim)
-        self.contrastive_fusion = ContrastiveFusionModule(feat_dim=sam_dim, hidden_dim=sam_dim,  num_heads=8, dropout=0.1, temperature=0.1)
+        self.contrastive_fusion = ContrastiveFusionModule(feat_dim=sam_dim, hidden_dim=sam_dim,  num_heads=8, dropout=0.1, temperature=0.1,args=args)
 
         self.dense_embedding_fusion = nn.Sequential(
             nn.Conv2d(sam_dim*2, sam_dim, kernel_size=3, padding=1, groups=8),
@@ -169,11 +173,9 @@ class Fuse(nn.Module):
 
         bs = batch["query_img"].shape[0]
 
+        ## 对support的特征进行融合
         support_languagebind_feats_each_proposal = self.lb_dim_reduce_vision(batch["support_languagebind_feats_each_proposal"])
 
-        text_embedding = self.lb_dim_reduce_text(batch["text_embedding"])
-        voice_embedding = self.lb_dim_reduce_audio(batch["voice_embedding"])
-        
         support_sam_bl_fusion_each_proposal = self.sam_bl_fusion(batch["support_sam_feat_each_proposal"], support_languagebind_feats_each_proposal)
 
         resized_support_masks = F.interpolate(batch["support_masks"], size=support_sam_feats_last.shape[-2:], mode='bilinear', align_corners=False)
@@ -187,12 +189,12 @@ class Fuse(nn.Module):
                 support_mask_feat = support_mask_feat, 
                 positive_indices = batch["support_mask_proposal_correspondence"].squeeze(1),
                 padding_mask = batch["support_sam_proposal_is_padding"].squeeze(1),
+                text_embedding = self.lb_dim_reduce_text(batch["text_embedding"]),
+                voice_embedding = self.lb_dim_reduce_audio(batch["voice_embedding"]),
                 training=True)
         
+
         _sprase, _dense = self.similarity_2_points_2_sparse_dense(fg_mask=visual_fg_similarity, sam_prompt_encoder=sam_prompt_encoder)
-
-
-        
         all_sparse_embedding_list = []
         for i in range(bs):
             tmp = [_sprase[i], sparse_embedding_list[i]]
@@ -200,9 +202,13 @@ class Fuse(nn.Module):
             
         sparse_embedding_list = all_sparse_embedding_list
         
-
+ 
         dense_embeddings = self.sn(query_sam_feat_last, hq_token)
         dense_embeddings = self.dense_embedding_fusion(torch.cat([_dense, dense_embeddings], dim=1))
+
+
+
+
         
         
         
