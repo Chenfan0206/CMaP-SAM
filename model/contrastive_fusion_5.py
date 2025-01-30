@@ -199,8 +199,6 @@ class ContrastiveFusionModule(nn.Module):
         log_prob = torch.log((pos_exp_sum + eps) / (total_exp_sum + eps))
         return -log_prob
     
-
-    
     def compute_contrastive_loss(self, pos_enhanced_feats, neg_enhanced_feats, modality_features):
         total_loss = 0
         batch_size = pos_enhanced_feats.shape[0]
@@ -298,8 +296,6 @@ class ContrastiveFusionModule(nn.Module):
                 num_valid_anchors += 1
         
         return total_loss / max(1, num_valid_anchors)
-
-
 
     def forward(self, modality_inputs: Dict[str, torch.Tensor], training=True):
         """
