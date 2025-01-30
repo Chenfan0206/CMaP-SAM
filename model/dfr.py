@@ -64,7 +64,7 @@ class DFR(nn.Module):
             query_sam_feats_low0=query_sam_feat_low0,
             query_sam_feat_last=query_sam_feat_last,
             query_dino=query_dino,
-            visual_fg_similarity=visual_fg_similarity,
+            # visual_fg_similarity=visual_fg_similarity,
             sparse_embedding_list=sparse_embedding_list,
             dense_embeddings=dense_embeddings,
             hq_token=hq_token,

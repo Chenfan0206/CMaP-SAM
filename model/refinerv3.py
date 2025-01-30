@@ -42,7 +42,7 @@ class Refiner(nn.Module):
         super().__init__()
         
         # 1. Encode all inputs to inner_channel using depthwise separable convs
-        self.sam_logit_encoder = DepthwiseSeparableConv(5, inner_channel)
+        self.sam_logit_encoder = DepthwiseSeparableConv(1, inner_channel)
         self.sam_feats_encoder = DepthwiseSeparableConv(sam_channel, inner_channel)
         self.dino_feats_encoder = DepthwiseSeparableConv(dino_channel, inner_channel)
         self.proposal_encoder = DepthwiseSeparableConv(64, inner_channel) 
@@ -59,17 +59,38 @@ class Refiner(nn.Module):
         self.dropout = nn.Dropout(dropout)
         
         # Final processing
-        self.fusion_conv = DepthwiseSeparableConv(inner_channel * 5+5, inner_channel)
-        self.final_conv = DepthwiseSeparableConv(inner_channel*2 + 5, 1)
+        self.fusion_conv = DepthwiseSeparableConv(inner_channel * 5+1, inner_channel)
+        self.final_conv = DepthwiseSeparableConv(inner_channel*2 + 1, 1)
 
-    def forward(self, sam_logit, coarse_prior, sam_feats, dino_feats, proposal, edge):
+        self._init()
+
+
+    def _init(self):
+        for m in self.modules():
+            if isinstance(m, nn.Conv2d):
+                nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='relu')
+                if m.bias is not None:
+                    nn.init.constant_(m.bias, 0)
+            elif isinstance(m, nn.BatchNorm2d):
+                nn.init.constant_(m.weight, 1)
+                nn.init.constant_(m.bias, 0)
+            elif isinstance(m, nn.GroupNorm):
+                nn.init.constant_(m.weight, 1)
+                nn.init.constant_(m.bias, 0)
+            elif isinstance(m, nn.Linear):
+                nn.init.normal_(m.weight, 0, 0.01)
+                nn.init.constant_(m.bias, 0)
+
+    def forward(self, sam_logit, sam_feats, dino_feats, proposal, edge):
         # Upsample features to match sam_logit size if needed
         sam_logit = torch.sigmoid(sam_logit)
         target_size = sam_logit.shape[-2:]
         
         # 1. Enc# 1. Encode all inputs
-        coarse_priors = torch.cat([F.interpolate(coarse_prior, size=target_size, mode='bilinear', align_corners=False), sam_logit], dim=1)
-        encoded_logit = self.sam_logit_encoder(coarse_priors)
+        # coarse_priors = torch.cat([F.interpolate(coarse_prior, size=target_size, mode='bilinear', align_corners=False), sam_logit], dim=1)
+        # encoded_logit = self.sam_logit_encoder(coarse_priors)
+        encoded_logit = self.sam_logit_encoder(sam_logit)
+
         
         # Encode and upsample other features
         encoded_sam_feats = F.interpolate(self.sam_feats_encoder(sam_feats), 
@@ -89,7 +110,8 @@ class Refiner(nn.Module):
         
         # 3. Concatenate and process auxiliary features
         aux_feats = torch.cat([
-            coarse_priors,
+            # coarse_priors,
+            sam_logit,
             encoded_logit,
             norm_sam_feats,
             norm_dino_feats,
@@ -100,7 +122,7 @@ class Refiner(nn.Module):
         fused_aux_feats = self.fusion_conv(aux_feats)
         
         # 4. Final output - concatenate with original sam_logit
-        output = self.final_conv(torch.cat([fused_aux_feats,coarse_priors, encoded_logit], dim=1))
+        output = self.final_conv(torch.cat([fused_aux_feats,sam_logit, encoded_logit], dim=1))
         
         return output
 

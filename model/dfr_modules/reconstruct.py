@@ -20,10 +20,11 @@ class Reconstruct(nn.Module):
         self.mask_decoder = MaskDecoderHQ(args.sam_type, mask_decoder_state_dict)
         
     def set_train_mode(self):
-        for module in self.children():
-            module.train()
-        for p in self.parameters():
-            p.requires_grad = True
+        # for module in self.children():
+        #     module.train()
+        # for p in self.parameters():
+        #     p.requires_grad = True
+        pass
     
     def forward_mask_decoder(self, query_feats, q_sparse_em, q_dense_em, interm_embeddings,hq_token_weight,prompt_encoder):
 
@@ -59,7 +60,25 @@ class Reconstruct(nn.Module):
         return masks_hq
 
 
-    def forward(self, batch, query_sam_feats_low0, query_sam_feat_last, query_dino, visual_fg_similarity,sparse_embedding_list, dense_embeddings, hq_token,prompt_encoder):
+    # def forward(self, batch, query_sam_feats_low0, query_sam_feat_last, query_dino, visual_fg_similarity,sparse_embedding_list, dense_embeddings, hq_token,prompt_encoder):
+    #     img_size = batch["query_img"].shape[-2:]
+
+
+    #     interm_embeddings = query_sam_feats_low0
+    #     interm_embeddings = einops.rearrange(interm_embeddings, 'b c h w -> b h w c')
+
+    #     logits = self.forward_mask_decoder(query_feats=query_sam_feat_last , q_sparse_em=sparse_embedding_list,q_dense_em= dense_embeddings,interm_embeddings=interm_embeddings, hq_token_weight = hq_token, prompt_encoder=prompt_encoder)# 2 个 [1 1 256 256]
+
+
+    #     logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
+
+
+    #     logits_refine = self.refiner(sam_logit=logits, coarse_prior=visual_fg_similarity,sam_feats=query_sam_feat_last,dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
+
+    #     return logits, logits_refine   
+
+
+    def forward(self, batch, query_sam_feats_low0, query_sam_feat_last, query_dino,sparse_embedding_list, dense_embeddings, hq_token,prompt_encoder):
         img_size = batch["query_img"].shape[-2:]
 
 
@@ -72,6 +91,6 @@ class Reconstruct(nn.Module):
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
 
 
-        logits_refine = self.refiner(sam_logit=logits, coarse_prior=visual_fg_similarity,sam_feats=query_sam_feat_last,dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
+        logits_refine = self.refiner(sam_logit=logits,sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
 
         return logits, logits_refine   
