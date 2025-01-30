@@ -26,7 +26,7 @@ class DFR(nn.Module):
         self.Reconstruct = Reconstruct(args, sam_dim, dino_dim, self.Decompose.sam_model.mask_decoder.state_dict())
         del self.Decompose.sam_model.mask_decoder
 
-        self.reference_mode = args.reference_mode
+        # self.reference_mode = args.reference_mode
 
 
     def set_train_mode(self):

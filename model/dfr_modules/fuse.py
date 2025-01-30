@@ -196,14 +196,17 @@ class Fuse(nn.Module):
         # 3. 选择模态组合
         if training:
             # 训练时随机选择一种模态组合
-            selected_mode = random.choice(modality_combinations)
+            selected_mode = self.args.training_reference_mode
+            if selected_mode == "random":
+                selected_mode = random.choice(modality_combinations)
+
+            # selected_mode = random.choice(modality_combinations)
             # selected_mode = "audio"
             # selected_mode = "visual"
 
-
         else:
             # 测试时使用指定的reference_mode
-            selected_mode = self.args.reference_mode
+            selected_mode = self.args.testing_reference_mode
 
         # 4. 根据选择的模态构建输入
         current_inputs = {}
