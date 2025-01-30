@@ -3,9 +3,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 import einops
 import numpy as np
+import random
 from model.block import AdaIN, SpatialNorm, similarity_map_to_points, Weighted_GAP_Nway
-# from model.contrastive_fusion_3 import ContrastiveFusionModule as ContrastiveFusionModule
-from model.contrastive_fusion_4 import ContrastiveFusionModule as ContrastiveFusionModule
+from model.contrastive_fusion_5 import ContrastiveFusionModule as ContrastiveFusionModule
 
 
 
@@ -169,47 +169,70 @@ class Fuse(nn.Module):
 
 
 
-    def forward(self, batch, visual_fg_similarity, support_sam_feats_last, sam_prompt_encoder,query_sam_feat_last):
-
+    def forward(self, batch, visual_fg_similarity, support_sam_feats_last, sam_prompt_encoder,query_sam_feat_last,training):
         bs = batch["query_img"].shape[0]
-
-        ## 对support的特征进行融合
+        # 1. 预处理所有可能用到的模态特征
+        # Visual
         support_languagebind_feats_each_proposal = self.lb_dim_reduce_vision(batch["support_languagebind_feats_each_proposal"])
-
         support_sam_bl_fusion_each_proposal = self.sam_bl_fusion(batch["support_sam_feat_each_proposal"], support_languagebind_feats_each_proposal)
-
         resized_support_masks = F.interpolate(batch["support_masks"], size=support_sam_feats_last.shape[-2:], mode='bilinear', align_corners=False)
-
         support_mask_feat = Weighted_GAP_Nway(support_sam_feats_last, resized_support_masks).squeeze(-1).squeeze(-1)
         support_mask_feat = einops.rearrange(support_mask_feat, 'b n c -> (b n) c')
+        visual_data = (
+            support_sam_bl_fusion_each_proposal,
+            batch["support_mask_proposal_correspondence"].squeeze(1),
+            batch["support_sam_proposal_is_padding"].squeeze(1),
+            support_mask_feat
+        )
+        # Text
+        text_data = self.lb_dim_reduce_text(batch["text_embedding"])
+        # Audio
+        voice_data = self.lb_dim_reduce_audio(batch["voice_embedding"])
+
+        # 2. 定义所有可能的模态组合
+        modality_combinations = ["visual", "text", "audio", "audio+visual", "audio+text", "visual+text", "audio+visual+text"]
 
 
-        hq_token, sparse_embedding_list, constrastive_loss = self.contrastive_fusion(
-                proposals_feats= support_sam_bl_fusion_each_proposal, 
-                support_mask_feat = support_mask_feat, 
-                positive_indices = batch["support_mask_proposal_correspondence"].squeeze(1),
-                padding_mask = batch["support_sam_proposal_is_padding"].squeeze(1),
-                text_embedding = self.lb_dim_reduce_text(batch["text_embedding"]),
-                voice_embedding = self.lb_dim_reduce_audio(batch["voice_embedding"]),
-                training=True)
+        # 3. 选择模态组合
+        if training:
+            # 训练时随机选择一种模态组合
+            selected_mode = random.choice(modality_combinations)
+            # selected_mode = "audio"
+            # selected_mode = "visual"
+
+
+        else:
+            # 测试时使用指定的reference_mode
+            selected_mode = self.args.reference_mode
+
+        # 4. 根据选择的模态构建输入
+        current_inputs = {}
+        if "visual" in selected_mode:
+            current_inputs['visual'] = visual_data
+        if "text" in selected_mode:
+            current_inputs['text'] = text_data
+        if "audio" in selected_mode:
+            current_inputs['voice'] = voice_data
         
-
-        _sprase, _dense = self.similarity_2_points_2_sparse_dense(fg_mask=visual_fg_similarity, sam_prompt_encoder=sam_prompt_encoder)
-        all_sparse_embedding_list = []
-        for i in range(bs):
-            tmp = [_sprase[i], sparse_embedding_list[i]]
-            all_sparse_embedding_list.append(torch.cat(tmp, dim=1))
-            
-        sparse_embedding_list = all_sparse_embedding_list
-        
- 
+        # 5. 调用contrastive_fusion
+        hq_token, sparse_embedding_list, contrastive_loss = self.contrastive_fusion(
+            modality_inputs=current_inputs,
+            training=training
+        )
+        # print(hq_token.shape)
+        # print(len(sparse_embedding_list))
+        # for item in sparse_embedding_list:
+        #     print(item.shape)
+        # exit()
         dense_embeddings = self.sn(query_sam_feat_last, hq_token)
-        dense_embeddings = self.dense_embedding_fusion(torch.cat([_dense, dense_embeddings], dim=1))
 
+        if "visual" in selected_mode:
+            _sprase, _dense = self.similarity_2_points_2_sparse_dense(fg_mask=visual_fg_similarity,sam_prompt_encoder=sam_prompt_encoder)
+            all_sparse_embedding_list = []
+            for i in range(bs):
+                tmp = [_sprase[i], sparse_embedding_list[i]]
+                all_sparse_embedding_list.append(torch.cat(tmp, dim=1))
+            sparse_embedding_list = all_sparse_embedding_list
+            dense_embeddings = self.dense_embedding_fusion(torch.cat([_dense, dense_embeddings], dim=1))
 
-
-
-        
-        
-        
-        return sparse_embedding_list, dense_embeddings, hq_token, constrastive_loss
+        return sparse_embedding_list, dense_embeddings, hq_token, contrastive_loss

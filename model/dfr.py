@@ -56,7 +56,8 @@ class DFR(nn.Module):
             visual_fg_similarity = visual_fg_similarity,
             support_sam_feats_last = support_sam_feat_last,
             sam_prompt_encoder = self.Decompose.sam_model.prompt_encoder,
-            query_sam_feat_last = query_sam_feat_last
+            query_sam_feat_last = query_sam_feat_last,
+            training = training
         )
 
         logits, logits_refine = self.Reconstruct(batch=batch,
