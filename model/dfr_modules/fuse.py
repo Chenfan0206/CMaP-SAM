@@ -194,11 +194,12 @@ class Fuse(nn.Module):
         # positive_ids = torch.where(similarity > 0.35)
         # print(positive_ids)
         # exit()
-        # voice_proposals,voice_points = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['voice_embedding'], batch['query_sam_proposal'],threshold=0.4)
+        voice_proposals,voice_points = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['voice_embedding'], batch['query_sam_proposal'],threshold=0.4)
+        # visualize_proposals_with_points_batch(voice_proposals,voice_points,batch,save_dir='mine/ignore/voice-mask/proposals_with_points')
 
         text_proposals,text_points = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['text_embedding'][:,0,:], batch['query_sam_proposal'],threshold=0.35)
 
-        visualize_proposals_with_points_batch(text_proposals,text_points,batch,save_dir='mine/ignore/text/proposals_with_points')
+        # visualize_proposals_with_points_batch(text_proposals,text_points,batch,save_dir='mine/ignore/text-mask/proposals_with_points')
 
 
         # # similarity = torch.einsum('b n c, b c -> b n', batch['query_languagebind_feats_each_proposal'], batch['voice_embedding'])

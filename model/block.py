@@ -372,7 +372,7 @@ def find_proposals(feat1, feat2, proposals, threshold=0.35):
         
         merged_proposal = torch.any(selected_proposals > 0.5, dim=0).float()
         final_proposals[b] = merged_proposal
-    visualize_proposals_with_points(final_proposals, batch_points, save_dir='mine/ignore/proposals_with_points')
+    # visualize_proposals_with_points(final_proposals, batch_points, save_dir='mine/ignore/proposals_with_points')
 
     return final_proposals, batch_points
 
@@ -546,6 +546,12 @@ def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, 
         batch_points: list of lists, 每个子列表包含(y, x)坐标元组
         save_dir: 如果提供，将图片保存到指定目录
     """
+
+    query_gt_mask = batch['query_mask']
+    query_gt_mask = torch.nn.functional.interpolate(query_gt_mask.unsqueeze(1), (64, 64), mode='nearest').squeeze(1)
+    if torch.is_tensor(query_gt_mask):
+        query_gt_mask = query_gt_mask.cpu().numpy()
+                                                
     batch_size = final_proposals.shape[0]
     
     # 将tensor转移到CPU并转换为numpy数组
@@ -553,20 +559,22 @@ def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, 
         final_proposals = final_proposals.cpu().numpy()
     
     # 创建图像网格
-    n_cols = min(batch_size, 4)  # 每行最多4张图
-    n_rows = (batch_size + n_cols - 1) // n_cols
+    n_cols = min(batch_size, 5)  # 每行最多5张图，因为每个batch要显示2张
+    n_rows = (batch_size + n_cols - 1) // n_cols * 2  # 每个batch要2行
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(4*n_cols, 4*n_rows))
     if n_rows == 1 and n_cols == 1:
         axes = np.array([axes])
-    axes = axes.flatten()
+    axes = axes.reshape(n_rows, n_cols)
     
     # 设置颜色映射
     colors = ['r', 'g', 'b', 'y', 'c', 'm']  # 不同点使用不同颜色
     
     for idx in range(batch_size):
-        ax = axes[idx]
+        row = (idx // n_cols) * 2
+        col = idx % n_cols
         
-        # 显示mask
+        # 显示proposal mask
+        ax = axes[row, col]
         ax.imshow(final_proposals[idx], cmap='gray')
         
         # 在mask上标注点
@@ -577,12 +585,19 @@ def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, 
             # 在点旁边添加编号
             ax.text(x+2, y+2, str(i+1), color=color, fontsize=12)
             
-        ax.set_title(f'Batch {idx}')
+        ax.set_title(f'Proposal {idx}')
         ax.axis('on')  # 显示坐标轴
+
+        # 显示ground truth mask
+        ax = axes[row+1, col]
+        ax.imshow(query_gt_mask[idx], cmap='gray')
+        ax.set_title(f'GT {idx}')
+        ax.axis('on')
         
     # 隐藏多余的子图
-    for idx in range(batch_size, len(axes)):
-        axes[idx].axis('off')
+    for row in range(n_rows):
+        for col in range(batch_size % n_cols if row == n_rows-1 else n_cols, n_cols):
+            axes[row, col].axis('off')
     
     plt.tight_layout()
     
