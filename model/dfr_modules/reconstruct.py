@@ -78,7 +78,7 @@ class Reconstruct(nn.Module):
     #     return logits, logits_refine   
 
 
-    def forward(self, batch, query_sam_feats_low0, query_sam_feat_last, query_dino,sparse_embedding_list, dense_embeddings, hq_token,prompt_encoder):
+    def forward(self, batch, query_sam_feats_low0, query_sam_feat_last, query_dino,sparse_embedding_list, dense_embeddings, hq_token,prompt_encoder,query_coarse_priors):
         img_size = batch["query_img"].shape[-2:]
 
 
@@ -91,6 +91,6 @@ class Reconstruct(nn.Module):
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
 
 
-        logits_refine = self.refiner(sam_logit=logits,sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
+        logits_refine = self.refiner(sam_logit=logits,query_coarse_priors=query_coarse_priors,sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
 
         return logits, logits_refine   

@@ -300,7 +300,10 @@ def find_proposals(feat1, feat2, proposals, threshold=0.35):
     normed_f1 = F.normalize(feat1, p=2, dim=-1)
     normed_f2 = F.normalize(feat2, p=2, dim=-1)
     similarity = torch.einsum('b n c, b c -> b n', normed_f1, normed_f2)
-    print(similarity.shape,similarity.max(),similarity.min())
+    # Get top 8 most similar proposals
+    _, topk_indices = torch.topk(similarity, k=8, dim=1)  # b 8
+    topk_proposals = torch.gather(proposals, dim=1, index=topk_indices.unsqueeze(-1).unsqueeze(-1).expand(-1, -1, proposals.shape[2], proposals.shape[3]))  # b 8 h w
+
 
     batch_size = similarity.shape[0]
     h, w = proposals.shape[-2:]  # 64, 64
@@ -374,7 +377,7 @@ def find_proposals(feat1, feat2, proposals, threshold=0.35):
         final_proposals[b] = merged_proposal
     # visualize_proposals_with_points(final_proposals, batch_points, save_dir='mine/ignore/proposals_with_points')
 
-    return final_proposals, batch_points
+    return final_proposals, batch_points,topk_proposals
 
 
 

@@ -47,6 +47,7 @@ class Refiner(nn.Module):
         self.dino_feats_encoder = DepthwiseSeparableConv(dino_channel, inner_channel)
         self.proposal_encoder = DepthwiseSeparableConv(64, inner_channel) 
         self.edge_encoder = DepthwiseSeparableConv(3, inner_channel)
+        self.coarse_prior_encoder = DepthwiseSeparableConv(20, inner_channel)
 
 
         # Spatial normalization layers controlled by encoded sam_logit
@@ -54,12 +55,13 @@ class Refiner(nn.Module):
         self.dino_feats_norm = SpatialNorm(inner_channel, inner_channel)
         self.proposal_norm = SpatialNorm(inner_channel, inner_channel)
         self.edge_norm = SpatialNorm(inner_channel, inner_channel)
+        self.coarse_prior_norm = SpatialNorm(inner_channel, inner_channel)
 
         # For processing auxiliary features
         self.dropout = nn.Dropout(dropout)
         
         # Final processing
-        self.fusion_conv = DepthwiseSeparableConv(inner_channel * 5+1, inner_channel)
+        self.fusion_conv = DepthwiseSeparableConv(inner_channel * 6+1, inner_channel)
         self.final_conv = DepthwiseSeparableConv(inner_channel*2 + 1, 1)
 
         self._init()
@@ -81,7 +83,7 @@ class Refiner(nn.Module):
                 nn.init.normal_(m.weight, 0, 0.01)
                 nn.init.constant_(m.bias, 0)
 
-    def forward(self, sam_logit, sam_feats, dino_feats, proposal, edge):
+    def forward(self, sam_logit,query_coarse_priors, sam_feats, dino_feats, proposal, edge):
         # Upsample features to match sam_logit size if needed
         sam_logit = torch.sigmoid(sam_logit)
         target_size = sam_logit.shape[-2:]
@@ -101,12 +103,15 @@ class Refiner(nn.Module):
                                        size=target_size, mode='bilinear', align_corners=False)
         encoded_edge = F.interpolate(self.edge_encoder(edge), 
                                   size=target_size, mode='bilinear', align_corners=False)
+        encoded_coarse_prior = F.interpolate(self.coarse_prior_encoder(query_coarse_priors), 
+                                  size=target_size, mode='bilinear', align_corners=False)
         
         # 2. Apply spatial normalization using encoded_logit as control
         norm_sam_feats = self.sam_feats_norm(encoded_sam_feats, encoded_logit)
         norm_dino_feats = self.dino_feats_norm(encoded_dino_feats, encoded_logit)
         norm_proposal = self.proposal_norm(encoded_proposal, encoded_logit)
         norm_edge = self.edge_norm(encoded_edge, encoded_logit)
+        norm_coarse_prior = self.coarse_prior_norm(encoded_coarse_prior, encoded_logit)
         
         # 3. Concatenate and process auxiliary features
         aux_feats = torch.cat([
@@ -116,7 +121,8 @@ class Refiner(nn.Module):
             norm_sam_feats,
             norm_dino_feats,
             norm_proposal,
-            norm_edge
+            norm_edge,
+            norm_coarse_prior
         ], dim=1)
         aux_feats = self.dropout(aux_feats)
         fused_aux_feats = self.fusion_conv(aux_feats)

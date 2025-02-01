@@ -38,7 +38,7 @@ class Fuse(nn.Module):
         self.contrastive_fusion = ContrastiveFusionModule(feat_dim=sam_dim, hidden_dim=sam_dim,  num_heads=8, dropout=0.1, temperature=0.1,args=args)
 
         self.dense_embedding_fusion = nn.Sequential(
-            nn.Conv2d(sam_dim*2, sam_dim, kernel_size=3, padding=1, groups=8),
+            nn.Conv2d(sam_dim*4, sam_dim, kernel_size=3, padding=1, groups=8),
             nn.GELU(),)
         
     
@@ -80,6 +80,7 @@ class Fuse(nn.Module):
             for _item in item:
                 _item = _item.unsqueeze(0)
                 points,labels = similarity_map_to_points(_item, (1024,1024), t=0.8, down_sample= int(_item.shape[-1]/16))
+                # print(points)
                 # print(len(points))
                 coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
                 labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
@@ -100,10 +101,30 @@ class Fuse(nn.Module):
         
         return sparse_embeddings, dense_embeddings
     
+    def similarity_2_points_2_sparse_dense_textaudio(self, fg_infos, sam_prompt_encoder):
+        sparse_embeddings, dense_embeddings = [], []
+        fg_mask,_points,_topk = fg_infos
+
+        for item in fg_mask: # batch 分开处理
+            _item = item.unsqueeze(0)
+            points,labels = similarity_map_to_points(_item, (1024,1024), t=0.8, down_sample= int(_item.shape[-1]/16))
+            # print(len(points))
+            coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
+            labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
+            coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
+            mask_input = torch.nn.functional.interpolate(_item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
+            try:
+                sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
+            except:
+                sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
+            sparse_embeddings.append(sparse_embedding)
+            dense_embeddings.append(dense_embedding)
+
+        dense_embeddings = torch.cat(dense_embeddings, dim=0)        
+        return sparse_embeddings, dense_embeddings
 
 
-
-    def forward(self, batch, visual_fg_similarity, support_sam_feats_last, sam_prompt_encoder,query_sam_feat_last,training):
+    def forward(self, batch, visual_fg_similarity, support_sam_feats_last, sam_prompt_encoder,query_sam_feat_last,voice_infos, text_infos,training):
         bs = batch["query_img"].shape[0]
         # 1. 预处理所有可能用到的模态特征
         # Visual
@@ -133,11 +154,7 @@ class Fuse(nn.Module):
             selected_mode = self.args.training_reference_mode
             if selected_mode == "random":
                 selected_mode = random.choice(modality_combinations)
-
-            # selected_mode = random.choice(modality_combinations)
-            # selected_mode = "audio"
-            # selected_mode = "visual"
-
+            # selected_mode = "visual+text+audio"
         else:
             # 测试时使用指定的reference_mode
             selected_mode = self.args.testing_reference_mode
@@ -161,83 +178,52 @@ class Fuse(nn.Module):
         # for item in sparse_embedding_list:
         #     print(item.shape)
         # exit()
-        dense_embeddings = self.sn(query_sam_feat_last, hq_token)
+        dense_embeddings = [self.sn(query_sam_feat_last, hq_token)]
 
-
-        ## voice
-        # similarity = torch.einsum('b n c, b c -> b n', batch['query_languagebind_feats_each_proposal'], batch['voice_embedding'])
-        # print(similarity.shape,similarity.min(), similarity.max(), similarity.mean())
-        # max_idx = torch.argmax(similarity, dim=1)
-        # print(max_idx)
-        # corresponding_proposal = torch.gather(batch['query_sam_proposal'], 1, max_idx[:, None, None, None].expand(-1, 1, batch['query_sam_proposal'].shape[2], batch['query_sam_proposal'].shape[3]))
-        # # Visualize corresponding proposals
-        # import matplotlib.pyplot as plt
-        
-        # plt.figure(figsize=(12, 4))
-        # batch_size = corresponding_proposal.shape[0]
-        # for i in range(batch_size):
-        #     plt.subplot(1, batch_size, i+1)
-        #     plt.imshow(corresponding_proposal[i,0].cpu().numpy(), cmap='gray')
-        #     plt.axis('off')
-        #     plt.title(f'Sample {i}')
-        # plt.tight_layout()
-        # plt.savefig('corresponding_proposals.png')
-        # plt.close()
-
-
-        # voice
-        # normed_f1 = F.normalize(batch['query_languagebind_feats_each_proposal'], p=2, dim=-1)
-        # normed_f2 = F.normalize(batch['voice_embedding'], p=2, dim=-1)
-        # similarity = torch.einsum('b n c, b c -> b n', normed_f1, normed_f2)
-        # print(similarity.shape,similarity.min(), similarity.max(), similarity.mean())
-        # print(similarity)
-        # positive_ids = torch.where(similarity > 0.35)
-        # print(positive_ids)
-        # exit()
-        voice_proposals,voice_points = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['voice_embedding'], batch['query_sam_proposal'],threshold=0.4)
-        # visualize_proposals_with_points_batch(voice_proposals,voice_points,batch,save_dir='mine/ignore/voice-mask/proposals_with_points')
-
-        text_proposals,text_points = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['text_embedding'][:,0,:], batch['query_sam_proposal'],threshold=0.35)
-
-        # visualize_proposals_with_points_batch(text_proposals,text_points,batch,save_dir='mine/ignore/text-mask/proposals_with_points')
-
-
-        # # similarity = torch.einsum('b n c, b c -> b n', batch['query_languagebind_feats_each_proposal'], batch['voice_embedding'])
-        # print(similarity.shape,similarity.min(), similarity.max(), similarity.mean())
-        # max_idx = torch.argmax(similarity, dim=1)
-        # print(max_idx)
-        # corresponding_proposal = torch.gather(batch['query_sam_proposal'], 1, max_idx[:, None, None, None].expand(-1, 1, batch['query_sam_proposal'].shape[2], batch['query_sam_proposal'].shape[3]))
-        # # Visualize corresponding proposals
-        # import matplotlib.pyplot as plt
-        
-        # plt.figure(figsize=(12, 4))
-        # batch_size = corresponding_proposal.shape[0]
-        # for i in range(batch_size):
-        #     plt.subplot(1, batch_size, i+1)
-        #     plt.imshow(corresponding_proposal[i,0].cpu().numpy(), cmap='gray')
-        #     plt.axis('off')
-        #     plt.title(f'Sample {i}')
-        # plt.tight_layout()
-        # plt.savefig('corresponding_proposals.png')
-        # plt.close()
-        
-        
-        
-        
-        
-        
-        # exit()
-
-
-
+        query_coarse_priors = []
 
         if "visual" in selected_mode:
             _sprase, _dense = self.similarity_2_points_2_sparse_dense(fg_mask=visual_fg_similarity,sam_prompt_encoder=sam_prompt_encoder)
-            all_sparse_embedding_list = []
-            for i in range(bs):
-                tmp = [_sprase[i], sparse_embedding_list[i]]
-                all_sparse_embedding_list.append(torch.cat(tmp, dim=1))
-            sparse_embedding_list = all_sparse_embedding_list
-            dense_embeddings = self.dense_embedding_fusion(torch.cat([_dense, dense_embeddings], dim=1))
+            # all_sparse_embedding_list = []
+            # for i in range(bs):
+            #     tmp = [sparse_embedding_list[i],_sprase[i]]
+            #     all_sparse_embedding_list.append(torch.cat(tmp, dim=1))
+            # sparse_embedding_list = all_sparse_embedding_list
+            dense_embeddings.append(_dense)
+            query_coarse_priors.append(visual_fg_similarity)
+        else:
+            dense_embeddings.append(torch.zeros_like(dense_embeddings[0]))
+            query_coarse_priors.append(torch.zeros_like(visual_fg_similarity))
 
-        return sparse_embedding_list, dense_embeddings, hq_token, contrastive_loss
+        
+
+        if "text" in selected_mode:
+            _sprase, _dense = self.similarity_2_points_2_sparse_dense_textaudio(fg_infos=text_infos,sam_prompt_encoder=sam_prompt_encoder)
+            # all_sparse_embedding_list = []
+            # for i in range(bs):
+            #     tmp = [sparse_embedding_list[i],_sprase[i]]
+            #     all_sparse_embedding_list.append(torch.cat(tmp, dim=1))
+            # sparse_embedding_list = all_sparse_embedding_list
+            dense_embeddings.append(_dense)
+            query_coarse_priors.append(text_infos[-1])
+        else:
+            dense_embeddings.append(torch.zeros_like(dense_embeddings[0]))
+            query_coarse_priors.append(torch.zeros_like(text_infos[-1]))
+            
+        if "audio" in selected_mode:
+            _sprase, _dense = self.similarity_2_points_2_sparse_dense_textaudio(fg_infos=voice_infos,sam_prompt_encoder=sam_prompt_encoder)
+            # all_sparse_embedding_list = []
+            # for i in range(bs):
+            #     tmp = [sparse_embedding_list[i],_sprase[i]]
+            #     all_sparse_embedding_list.append(torch.cat(tmp, dim=1))
+            # sparse_embedding_list = all_sparse_embedding_list
+            dense_embeddings.append(_dense)
+            query_coarse_priors.append(voice_infos[-1])
+        else:
+            dense_embeddings.append(torch.zeros_like(dense_embeddings[0]))
+            query_coarse_priors.append(torch.zeros_like(voice_infos[-1]))
+        
+        query_coarse_priors = torch.cat(query_coarse_priors, dim=1)
+        dense_embeddings = self.dense_embedding_fusion(torch.cat(dense_embeddings, dim=1))
+
+        return sparse_embedding_list, dense_embeddings, hq_token, contrastive_loss,query_coarse_priors

@@ -49,14 +49,16 @@ class DFR(nn.Module):
 
 
         with torch.no_grad():
-            query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity = self.Decompose(batch)
+            query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity,voice_infos, text_infos = self.Decompose(batch)
 
-        sparse_embedding_list, dense_embeddings, hq_token, constrastive_loss = self.Fuse(
+        sparse_embedding_list, dense_embeddings, hq_token, constrastive_loss,query_coarse_priors = self.Fuse(
             batch = batch,
             visual_fg_similarity = visual_fg_similarity,
             support_sam_feats_last = support_sam_feat_last,
             sam_prompt_encoder = self.Decompose.sam_model.prompt_encoder,
             query_sam_feat_last = query_sam_feat_last,
+            voice_infos = voice_infos,
+            text_infos = text_infos,
             training = training
         )
 
@@ -68,7 +70,8 @@ class DFR(nn.Module):
             sparse_embedding_list=sparse_embedding_list,
             dense_embeddings=dense_embeddings,
             hq_token=hq_token,
-            prompt_encoder=self.Decompose.sam_model.prompt_encoder
+            prompt_encoder=self.Decompose.sam_model.prompt_encoder,
+            query_coarse_priors=query_coarse_priors
         )
 
         return [logits, logits_refine], constrastive_loss
