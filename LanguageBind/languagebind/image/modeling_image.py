@@ -1060,7 +1060,7 @@ class LanguageBindImage(CLIPPreTrainedModel):
         image_feat_spatial = vision_outputs.feat
         bs = image_feat_spatial.shape[0]
         image_feat_spatial = einops.rearrange(image_feat_spatial, 'b l d -> (b l) d')
-        image_feat_spatial = self.visual_projection(image_feat_space)
+        image_feat_spatial = self.visual_projection(image_feat_spatial)
         image_feat_spatial = einops.rearrange(image_feat_spatial, '(b l) d -> b l d', b=bs)
 
         text_embeds = text_outputs[1]

@@ -34,7 +34,7 @@ if __name__ == '__main__':
     
     voc_classes = ['airplane', 'bicycle', 'bird', 'boat', 'bottle', 'bus', 'car', 'cat', 'chair', 'cow', 'dining table', 'dog', 'horse', 'motorbike', 'person', 'potted plant', 'sheep', 'sofa', 'train', 'tv monitor']
     
-    prompt_templates = 'a bad photo of a {}.'
+    prompt_templates = 'a photo of a {}.'
     language = [prompt_templates.format(voc_class) for voc_class in voc_classes]
     
 
@@ -81,7 +81,8 @@ if __name__ == '__main__':
     a = einops.rearrange(a, 'b c h w -> b h w c')
     # b=  torch.softmax(a @ embeddings['language'].T, dim=-1).detach().cpu().numpy()
     b= a @ embeddings['language'].T
-    b = b.detach().cpu().numpy()
+    b= torch.softmax(b, dim=-1).detach().cpu().numpy()
+    # b = b.detach().cpu().numpy()
       # _min = einops.reduce(vlm_text_similarity, 'b n h w -> b n () ()', reduction='min')
       # _max = einops.reduce(vlm_text_similarity, 'b n h w -> b n () ()', reduction='max')
       # vlm_text_similarity = (vlm_text_similarity - _min) / (_max - _min + 1e-8)
@@ -103,7 +104,7 @@ if __name__ == '__main__':
     imgs = einops.rearrange(imgs, 'b h w c -> (b h) w c')
     vis = np.concatenate((imgs, b), axis=1)
     
-    vis_path = 'cache_dir/image_text.jpg'
+    vis_path = 'cache_dir/image_text_2.jpg'
     cv2.imwrite(vis_path, vis, [int(cv2.IMWRITE_JPEG_QUALITY), 100])
     
 

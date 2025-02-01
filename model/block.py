@@ -224,3 +224,44 @@ def Weighted_GAP_Nway(supp_feat, mask):
 
 
 
+
+class AdaptiveMaskFusion(nn.Module):
+    """自适应权重版本"""
+    def __init__(self):
+        super().__init__()
+        
+        # 空间增强
+        self.spatial_enhance = nn.Sequential(
+            nn.Conv2d(4, 16, kernel_size=3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(16, 4, kernel_size=3, padding=1),
+            nn.Sigmoid()
+        )
+        
+        # 自适应权重生成网络
+        self.weight_net = nn.Sequential(
+            nn.Conv2d(3, 8, kernel_size=3, padding=1),  # 3个先验channels
+            nn.BatchNorm2d(8),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(8, 3, kernel_size=1),
+            nn.Softmax(dim=1)
+        )
+        
+    def forward(self, x):
+        # 1. 生成三种先验
+        avg_prior = torch.mean(x, dim=1, keepdim=True)
+        max_prior = torch.max(x, dim=1, keepdim=True)[0]
+        
+        x_enhanced = x * self.spatial_enhance(x)
+        dynamic_prior = torch.mean(x_enhanced, dim=1, keepdim=True)
+        
+        # 2. 拼接所有先验
+        priors = torch.cat([avg_prior, max_prior, dynamic_prior], dim=1)
+        
+        # 3. 生成自适应权重
+        weights = self.weight_net(priors)
+        
+        # 4. 加权融合
+        out = (priors * weights).sum(dim=1, keepdim=True)
+        
+        return out

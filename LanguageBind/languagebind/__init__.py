@@ -80,7 +80,8 @@ class LanguageBind(nn.Module):
             # feat, value = _all[0], _all[1]
             value = _all[1]
             
-            feat = _all[-1][-1]
+            # feat = _all[-1][-1]
+            feat = _all.last_hidden_state[:, 1:]
             
             value = self.modality_proj[key](value)
             value = value / value.norm(p=2, dim=-1, keepdim=True)
