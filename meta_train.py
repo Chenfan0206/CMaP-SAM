@@ -108,7 +108,7 @@ if __name__ == '__main__':
     parser.add_argument("--weight_constrastive_loss", type=float, default=0.1, help="Weight of the constrastive loss.")
 
     parser.add_argument("--training_reference_mode", type=str, default="visual", choices=["audio", "text", "visual", "audio+visual", "audio+text", "visual+text", "audio+visual+text", "random"], help="Reference mode ")
-    parser.add_argument("--testing_reference_mode", type=str, default="visual", choices=["audio", "text", "visual", "audio+visual", "audio+text", "visual+text", "audio+visual+text"], help="Reference mode ")
+    parser.add_argument("--testing_reference_mode", type=str, default="visual", choices=["audio", "text", "visual", "audio+visual", "audio+text", "visual+text", "audio+visual+text", "random"], help="Reference mode ")
     
     args = parser.parse_args()
     
