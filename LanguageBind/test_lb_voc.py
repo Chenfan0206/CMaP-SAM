@@ -57,8 +57,17 @@ if __name__ == '__main__':
 
 #     print("Video x Text: \n",
 #           torch.softmax(embeddings['video'] @ embeddings['language'].T, dim=-1).detach().cpu().numpy())
+
+    # sim = embeddings['image'] @ embeddings['language'].T
+    # print(sim.shape, sim.min(), sim.max(), sim.mean())
+    # exit()
+
     print("Image x Text: \n",
           torch.softmax(embeddings['image'] @ embeddings['language'].T, dim=-1).detach().cpu().numpy())
+    
+
+
+
 #     print("Depth x Text: \n",
 #           torch.softmax(embeddings['depth'] @ embeddings['language'].T, dim=-1).detach().cpu().numpy())
 #     print("Audio x Text: \n",
@@ -81,6 +90,7 @@ if __name__ == '__main__':
     a = einops.rearrange(a, 'b c h w -> b h w c')
     # b=  torch.softmax(a @ embeddings['language'].T, dim=-1).detach().cpu().numpy()
     b= a @ embeddings['language'].T
+
     b= torch.softmax(b, dim=-1).detach().cpu().numpy()
     # b = b.detach().cpu().numpy()
       # _min = einops.reduce(vlm_text_similarity, 'b n h w -> b n () ()', reduction='min')

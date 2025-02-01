@@ -2,6 +2,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
+import matplotlib.pyplot as plt
+import numpy as np
+import os
+import time
 
 # def modulate(x, shift, scale):
 #     return x * (1 + scale.unsqueeze(-1).unsqueeze(-1)) + shift.unsqueeze(-1).unsqueeze(-1)
@@ -265,3 +269,333 @@ class AdaptiveMaskFusion(nn.Module):
         out = (priors * weights).sum(dim=1, keepdim=True)
         
         return out
+    
+# def find_proposals(feat1, feat2, proposals, threshold=0.35):
+#     # feat1: b num c, feat2: b c, proposals: b num h w
+#     normed_f1 = F.normalize(feat1, p=2, dim=-1)
+#     normed_f2 = F.normalize(feat2, p=2, dim=-1)
+#     similarity = torch.einsum('b n c, b c -> b n', normed_f1, normed_f2)
+
+#     batch_size = similarity.shape[0]
+#     h, w = proposals.shape[-2:]
+#     final_proposals = torch.zeros((batch_size, h, w), device=proposals.device)
+
+#     for b in range(batch_size):
+#         # Find indices where similarity > threshold
+#         positive_ids = torch.where(similarity[b] > threshold)[0]
+        
+#         if len(positive_ids) == 0:
+#             # If no proposals above threshold, take the one with max similarity
+#             positive_ids = torch.argmax(similarity[b]).unsqueeze(0)
+            
+#         # Get corresponding proposals and merge them
+#         selected_proposals = proposals[b, positive_ids]  # num_positive x h x w
+#         merged_proposal = torch.any(selected_proposals, dim=0).float()
+#         final_proposals[b] = merged_proposal
+
+#     return final_proposals
+
+def find_proposals(feat1, feat2, proposals, threshold=0.35):
+    # feat1: b num c, feat2: b c, proposals: b num h w (h=w=64)
+    normed_f1 = F.normalize(feat1, p=2, dim=-1)
+    normed_f2 = F.normalize(feat2, p=2, dim=-1)
+    similarity = torch.einsum('b n c, b c -> b n', normed_f1, normed_f2)
+    print(similarity.shape,similarity.max(),similarity.min())
+
+    batch_size = similarity.shape[0]
+    h, w = proposals.shape[-2:]  # 64, 64
+    final_proposals = torch.zeros((batch_size, h, w), device=proposals.device)
+    batch_points = [[] for _ in range(batch_size)]
+    
+    # 使用3*3的腐蚀核
+    kernel = torch.ones(3, 3, device=proposals.device)
+
+    def get_points_from_mask(mask, num_points=2):
+        y_coords, x_coords = torch.where(mask)
+        if len(y_coords) == 0:
+            return []
+        
+        num_points = min(num_points, len(y_coords))
+        indices = torch.randperm(len(y_coords))[:num_points]
+        return [(y_coords[idx].item(), x_coords[idx].item()) for idx in indices]
+
+    def erode_and_sample(proposal, initial_erode_times, proposal_idx):
+        binary_proposal = proposal > 0.5
+        original_area = torch.sum(binary_proposal)
+        
+        for erode_times in range(initial_erode_times, -1, -1):
+            eroded = binary_proposal.clone()
+            
+            if erode_times > 0:
+                for step in range(erode_times):
+                    prev_area = torch.sum(eroded)
+                    eroded = torch.nn.functional.conv2d(
+                        eroded.float().unsqueeze(0).unsqueeze(0),
+                        kernel.unsqueeze(0).unsqueeze(0),
+                        padding=1
+                    ).squeeze() == 9
+                    
+                    current_area = torch.sum(eroded)
+                    # 如果单次腐蚀后面积减少太多（比如减少超过50%），提前停止腐蚀
+                    if current_area < prev_area * 0.5:
+                        break
+            
+            points = get_points_from_mask(eroded)
+            if points:
+                # print(f"Proposal {proposal_idx}: Original area={original_area}, "
+                    #   f"Final area={torch.sum(eroded)}, Erode times={step if erode_times > 0 else 0}")
+                return points
+        
+        # 如果腐蚀后找不到点，直接从原始proposal中采样
+        # print(f"Proposal {proposal_idx}: Using original proposal, area={original_area}")
+        return get_points_from_mask(binary_proposal)
+
+    for b in range(batch_size):
+        positive_ids = torch.where(similarity[b] > threshold)[0]
+        
+        if len(positive_ids) == 0:
+            positive_ids = torch.argmax(similarity[b]).unsqueeze(0)
+            
+        selected_proposals = proposals[b, positive_ids]
+        
+        for prop_idx in range(len(positive_ids)):
+            proposal = selected_proposals[prop_idx]
+            
+            # 调整腐蚀次数计算
+            area = torch.sum(proposal > 0.5)
+            # 对于64*64的零散mask，使用更保守的腐蚀次数
+            # 每500个像素点腐蚀1次，最多腐蚀4次
+            initial_erode_times = min(max(1, int(area // 500)), 4)
+            
+            points = erode_and_sample(proposal, initial_erode_times, prop_idx)
+            batch_points[b].extend(points)
+        
+        merged_proposal = torch.any(selected_proposals > 0.5, dim=0).float()
+        final_proposals[b] = merged_proposal
+    visualize_proposals_with_points(final_proposals, batch_points, save_dir='mine/ignore/proposals_with_points')
+
+    return final_proposals, batch_points
+
+
+
+
+
+
+
+
+
+def find_proposals_text(feat1, feat2, proposals, threshold=0.35):
+    # feat1: b num c, feat2: b c, proposals: b num h w (h=w=64)
+    normed_f1 = F.normalize(feat1, p=2, dim=-1)
+    normed_f2 = F.normalize(feat2, p=2, dim=-1)
+    similarity = torch.einsum('b n c, b c -> b n', normed_f1, normed_f2)
+
+    batch_size = similarity.shape[0]
+    h, w = proposals.shape[-2:]  # 64, 64
+    final_proposals = torch.zeros((batch_size, h, w), device=proposals.device)
+    batch_points = [[] for _ in range(batch_size)]
+    
+    # 使用3*3的腐蚀核
+    kernel = torch.ones(3, 3, device=proposals.device)
+
+    def get_points_from_mask(mask, num_points=2):
+        y_coords, x_coords = torch.where(mask)
+        if len(y_coords) == 0:
+            return []
+        
+        num_points = min(num_points, len(y_coords))
+        indices = torch.randperm(len(y_coords))[:num_points]
+        return [(y_coords[idx].item(), x_coords[idx].item()) for idx in indices]
+
+    def erode_and_sample(proposal, initial_erode_times, proposal_idx):
+        binary_proposal = proposal > 0.5
+        original_area = torch.sum(binary_proposal)
+        
+        for erode_times in range(initial_erode_times, -1, -1):
+            eroded = binary_proposal.clone()
+            
+            if erode_times > 0:
+                for step in range(erode_times):
+                    prev_area = torch.sum(eroded)
+                    eroded = torch.nn.functional.conv2d(
+                        eroded.float().unsqueeze(0).unsqueeze(0),
+                        kernel.unsqueeze(0).unsqueeze(0),
+                        padding=1
+                    ).squeeze() == 9
+                    
+                    current_area = torch.sum(eroded)
+                    # 如果单次腐蚀后面积减少太多（比如减少超过50%），提前停止腐蚀
+                    if current_area < prev_area * 0.5:
+                        break
+            
+            points = get_points_from_mask(eroded)
+            if points:
+                print(f"Proposal {proposal_idx}: Original area={original_area}, "
+                      f"Final area={torch.sum(eroded)}, Erode times={step if erode_times > 0 else 0}")
+                return points
+        
+        # 如果腐蚀后找不到点，直接从原始proposal中采样
+        print(f"Proposal {proposal_idx}: Using original proposal, area={original_area}")
+        return get_points_from_mask(binary_proposal)
+
+    for b in range(batch_size):
+        positive_ids = torch.where(similarity[b] > threshold)[0]
+        
+        if len(positive_ids) == 0:
+            positive_ids = torch.argmax(similarity[b]).unsqueeze(0)
+            
+        selected_proposals = proposals[b, positive_ids]
+        
+        for prop_idx in range(len(positive_ids)):
+            proposal = selected_proposals[prop_idx]
+            
+            # 调整腐蚀次数计算
+            area = torch.sum(proposal > 0.5)
+            # 对于64*64的零散mask，使用更保守的腐蚀次数
+            # 每500个像素点腐蚀1次，最多腐蚀4次
+            initial_erode_times = min(max(1, int(area // 500)), 4)
+            
+            points = erode_and_sample(proposal, initial_erode_times, prop_idx)
+            batch_points[b].extend(points)
+        
+        merged_proposal = torch.any(selected_proposals > 0.5, dim=0).float()
+        final_proposals[b] = merged_proposal
+        visualize_proposals_with_points(final_proposals, batch_points, save_dir='mine/ignore/text/proposals_with_points')
+
+    return final_proposals, batch_points
+
+
+
+
+
+
+
+
+
+def visualize_proposals_with_points(final_proposals, batch_points, save_dir=None):
+    """
+    可视化每个batch的mask和采样点
+    
+    Args:
+        final_proposals: torch.Tensor of shape (B, H, W)
+        batch_points: list of lists, 每个子列表包含(y, x)坐标元组
+        save_dir: 如果提供，将图片保存到指定目录
+    """
+    batch_size = final_proposals.shape[0]
+    
+    # 将tensor转移到CPU并转换为numpy数组
+    if torch.is_tensor(final_proposals):
+        final_proposals = final_proposals.cpu().numpy()
+    
+    # 创建图像网格
+    n_cols = min(batch_size, 4)  # 每行最多4张图
+    n_rows = (batch_size + n_cols - 1) // n_cols
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(4*n_cols, 4*n_rows))
+    if n_rows == 1 and n_cols == 1:
+        axes = np.array([axes])
+    axes = axes.flatten()
+    
+    # 设置颜色映射
+    colors = ['r', 'g', 'b', 'y', 'c', 'm']  # 不同点使用不同颜色
+    
+    for idx in range(batch_size):
+        ax = axes[idx]
+        
+        # 显示mask
+        ax.imshow(final_proposals[idx], cmap='gray')
+        
+        # 在mask上标注点
+        points = batch_points[idx]
+        for i, (y, x) in enumerate(points):
+            color = colors[i % len(colors)]
+            ax.scatter(x, y, c=color, s=100, marker='*')
+            # 在点旁边添加编号
+            ax.text(x+2, y+2, str(i+1), color=color, fontsize=12)
+            
+        ax.set_title(f'Batch {idx}')
+        ax.axis('on')  # 显示坐标轴
+        
+    # 隐藏多余的子图
+    for idx in range(batch_size, len(axes)):
+        axes[idx].axis('off')
+    
+    plt.tight_layout()
+    
+    # 如果提供了保存路径，保存图像
+    if save_dir is not None:
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)
+        ymdhs = time.strftime("%Y%m%d%H%M%S", time.localtime())
+        save_path= os.path.join(save_dir, f'proposals_with_points_{ymdhs}.png')
+        plt.savefig(save_path)
+        print(f"Saved to {save_path}")
+        plt.close()
+    else:
+        plt.show()
+
+
+
+
+
+def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, save_dir=None):
+    """
+    可视化每个batch的mask和采样点
+    
+    Args:
+        final_proposals: torch.Tensor of shape (B, H, W)
+        batch_points: list of lists, 每个子列表包含(y, x)坐标元组
+        save_dir: 如果提供，将图片保存到指定目录
+    """
+    batch_size = final_proposals.shape[0]
+    
+    # 将tensor转移到CPU并转换为numpy数组
+    if torch.is_tensor(final_proposals):
+        final_proposals = final_proposals.cpu().numpy()
+    
+    # 创建图像网格
+    n_cols = min(batch_size, 4)  # 每行最多4张图
+    n_rows = (batch_size + n_cols - 1) // n_cols
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(4*n_cols, 4*n_rows))
+    if n_rows == 1 and n_cols == 1:
+        axes = np.array([axes])
+    axes = axes.flatten()
+    
+    # 设置颜色映射
+    colors = ['r', 'g', 'b', 'y', 'c', 'm']  # 不同点使用不同颜色
+    
+    for idx in range(batch_size):
+        ax = axes[idx]
+        
+        # 显示mask
+        ax.imshow(final_proposals[idx], cmap='gray')
+        
+        # 在mask上标注点
+        points = batch_points[idx]
+        for i, (y, x) in enumerate(points):
+            color = colors[i % len(colors)]
+            ax.scatter(x, y, c=color, s=100, marker='*')
+            # 在点旁边添加编号
+            ax.text(x+2, y+2, str(i+1), color=color, fontsize=12)
+            
+        ax.set_title(f'Batch {idx}')
+        ax.axis('on')  # 显示坐标轴
+        
+    # 隐藏多余的子图
+    for idx in range(batch_size, len(axes)):
+        axes[idx].axis('off')
+    
+    plt.tight_layout()
+    
+    # 如果提供了保存路径，保存图像
+    if save_dir is not None:
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)
+        ymdhs = time.strftime("%Y%m%d%H%M%S", time.localtime())
+        save_path= os.path.join(save_dir, f'proposals_with_points_{ymdhs}.png')
+        plt.savefig(save_path)
+        print(f"Saved to {save_path}")
+        plt.close()
+    else:
+        plt.show()
+
+
