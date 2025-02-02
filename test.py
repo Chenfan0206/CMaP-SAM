@@ -1,5 +1,5 @@
 
-r""" CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation training (validation) code """
+r""" DFR: A Decompose-Fuse-Reconstruct Framework for Multi-Modal Few-Shot Segmentation"""
 import os
 import argparse
 import numpy as np
@@ -12,7 +12,9 @@ from common.evaluation import Evaluator
 from common import utils
 from data.dataset import FSSDataset
 from common.loss import compute_objective,compute_objective_multistage, ensemble_logits
-from model.CST_SAM import CST_SAM
+# from model.CST_SAM import CST_SAM
+from model.dfr import DFR
+from model.block import unnorm
 from segment_anything import sam_model_registry
 from model.clip import clip
 from common.vis import Visualizer
@@ -74,21 +76,85 @@ def validate(accelerator,args, model, dataloader, training):
         # if idx == 10 and args.debug:
         #     break
 
+        # with accelerator.accumulate(model):
+        #     batch = utils.to_accelerator(batch, accelerator)
+
+        #     # logit_mask= model(batch, training)
+        #     # logit_masks= model(batch, training=False,benchmark=args.benchmark)
+        #     logit_masks,contrastive_loss  = model(batch, training=False,benchmark=args.benchmark)
+
+
+        #     logit_mask = ensemble_logits(logit_masks)
+
+
+
+            # pred_mask = torch.sigmoid(logit_mask) > 0.5
+            # pred_mask = pred_mask.float()
+            # # print(torch.unique(pred_mask))
+
+            # # loss = compute_objective(logit_mask, batch['query_mask'])
+            # loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+
+
         with accelerator.accumulate(model):
             batch = utils.to_accelerator(batch, accelerator)
 
             # logit_mask= model(batch, training)
-            logit_masks= model(batch, training=False,benchmark=args.benchmark)
-            logit_mask = ensemble_logits(logit_masks)
+            # logit_masks= model(batch, training=False,benchmark=args.benchmark)
+
+            if args.nshot == 1:
+                logit_masks,contrastive_loss  = model(batch, training=False,benchmark=args.benchmark)
+
+
+                logit_mask = ensemble_logits(logit_masks)
 
 
 
-            pred_mask = torch.sigmoid(logit_mask) > 0.5
-            pred_mask = pred_mask.float()
-            # print(torch.unique(pred_mask))
+                pred_mask = torch.sigmoid(logit_mask) > 0.5
+                pred_mask = pred_mask.float()
+                # print(torch.unique(pred_mask))
 
-            # loss = compute_objective(logit_mask, batch['query_mask'])
-            loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+                # loss = compute_objective(logit_mask, batch['query_mask'])
+                loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+            else:
+                pred_mask_logits_list = []
+                _all_support = {}
+
+                _all_support['support_imgs'] = batch['support_imgs'] # 16 5 3 384 384
+                _all_support['support_masks'] = batch['support_masks'] # 16 5 384 384
+                _all_support['support_names'] = batch['support_names'] # [(16个name) ()]
+                _all_support['support_paths'] = batch['support_paths'] # [(16个paths) ()]
+                _all_support['support_sam_proposals'] = batch['support_sam_proposals'] # 16 5 100 4
+                _all_support['support_sam_feat_each_proposal'] = batch['support_sam_feat_each_proposal'] # 16 5 100 768 
+                _all_support['support_languagebind_feats_each_proposal'] = batch['support_languagebind_feats_each_proposal'] # 16 5 100 768
+                _all_support['support_sam_proposal_is_padding'] = batch['support_sam_proposal_is_padding'] # 16 5 100
+                _all_support['support_mask_proposal_correspondence'] = batch['support_mask_proposal_correspondence'] # 16 5 100 384 384
+                if args.benchmark=="pascal":
+                    _all_support['support_ignore_idxs'] = batch['support_ignore_idxs'] # # 16 5 384 384
+                
+                for i in range(args.nshot):
+                    batch['support_imgs'] = _all_support['support_imgs'][:,i:i+1]
+                    batch['support_masks'] = _all_support['support_masks'][:,i:i+1]
+                    batch['support_names'] = _all_support['support_names'][i]
+                    batch['support_paths'] = _all_support['support_paths'][i]
+                    batch['support_sam_proposals'] = _all_support['support_sam_proposals'][:,i:i+1]
+                    batch['support_sam_feat_each_proposal'] = _all_support['support_sam_feat_each_proposal'][:,i:i+1]
+                    batch['support_languagebind_feats_each_proposal'] = _all_support['support_languagebind_feats_each_proposal'][:,i:i+1]
+                    batch['support_sam_proposal_is_padding'] = _all_support['support_sam_proposal_is_padding'][:,i:i+1]
+                    batch['support_mask_proposal_correspondence'] = _all_support['support_mask_proposal_correspondence'][:,i:i+1]
+                    if args.benchmark=="pascal":
+                        batch['support_ignore_idxs'] = _all_support['support_ignore_idxs'][:,i:i+1]
+                    logit_masks,contrastive_loss  = model(batch, training=False,benchmark=args.benchmark)
+                    logit_mask = ensemble_logits(logit_masks)
+                    pred_mask_logits_list.append(torch.sigmoid(logit_mask))
+
+                    loss = compute_objective_multistage(logit_masks, batch['query_mask'],batch['query_ignore_idx'],bce_weight=args.bce_weight)
+
+                pred_mask = sum(pred_mask_logits_list) / args.nshot # 是一个概率值
+                pred_mask = pred_mask > 0.5
+                pred_mask = pred_mask.float()
+
+
 
 
         area_inter, area_union = Evaluator.classify_prediction(pred_mask.squeeze(1), batch)
@@ -222,7 +288,7 @@ if __name__ == '__main__':
     
     parser.add_argument('--use_ignore', type=bool, default=True, help='Boundaries are not considered during pascal training')
 
-    parser.add_argument('--vlm_backbone_type', type=str, default='ViT-B/16', choices=["RN50",'RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px"])
+    parser.add_argument('--vlm_backbone_type', type=str, default='vit-base-p14_dinov2-pre_3rdparty', choices=["RN50",'RN101', 'RN50x4', 'RN50x16','RN50x64',"ViT-B/32","ViT-B/16","ViT-L/14","ViT-L/14@336px","vit-base-p14_dinov2-pre_3rdparty"])
     parser.add_argument('--sam_type', type=str, default='vit_b', choices=['vit_b', 'vit_l', 'vit_h',"EfficientSAM-S","EfficientSAM-Ti","sam2_hiera_tiny","sam2_hiera_small","sam2_hiera_base_plus","sam2_hiera_large"])
     parser.add_argument('--num_learnable_token', type=int, default=5)
     parser.add_argument('--bst_backbone_type', type=str, default="EB0",choices=["RN18","EB0","MBV4m"])
@@ -234,6 +300,8 @@ if __name__ == '__main__':
     parser.add_argument('--load', default=None)
     parser.add_argument('--checkpoints_total_limit', type=int, default=3) # 保存的模型数量限制
     parser.add_argument('--extra_log_name', type=str, default='') 
+
+    parser.add_argument("--testing_reference_mode", type=str, default="visual", choices=["audio", "text", "visual", "audio+visual", "audio+text", "visual+text", "audio+visual+text", "random"], help="Reference mode ")
 
     
     args = parser.parse_args()
@@ -247,7 +315,7 @@ if __name__ == '__main__':
 
     # args.possible_bg_names_path = possible_bg_names[args.benchmark]
 
-    args.possible_bg_names_path = "data/{}_possible_bg_names.json".format(args.benchmark)
+    # args.possible_bg_names_path = "data/{}_possible_bg_names.json".format(args.benchmark)
     
     
     # accelerator = Accelerator()
@@ -269,8 +337,9 @@ if __name__ == '__main__':
     if utils.is_main_process():
         Logger.initialize(args, project_dir, training=False)
 
-    model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
-    all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]
+    # model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
+    # all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]
+    model = DFR(args, args.vlm_backbone_type, args.sam_type)
 
 
     utils.set_model_mode(model, training=False)
@@ -281,7 +350,7 @@ if __name__ == '__main__':
         # if os.path.basename(args.load).startswith('model'):
         # model.load_state_dict(torch.load(args.load), strict=False)
 
-        model.load_state_dict(safetensors.torch.load_file(args.load), strict=False)
+        model.load_state_dict(safetensors.torch.load_file(args.load), strict=False) # type: ignore
 
         # if os.path.basename(args.load).startswith('ema'):
         #     ema_model = ExponentialMovingAverage(filter(lambda p: p.requires_grad, model.parameters()), decay=0.999)
