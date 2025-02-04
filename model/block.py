@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import os
 import time
+import cv2
 
 # def modulate(x, shift, scale):
 #     return x * (1 + scale.unsqueeze(-1).unsqueeze(-1)) + shift.unsqueeze(-1).unsqueeze(-1)
@@ -380,6 +381,218 @@ def find_proposals(feat1, feat2, proposals, threshold=0.35):
     return final_proposals, batch_points,topk_proposals
 
 
+def reorder_vectors_efficient(tmp, class_ids):
+    # tmp shape: [batch, 20, 768]
+    # # class_ids shape: [batch]
+    # batch_size = tmp.shape[0]
+    # device = tmp.device
+    # indices = torch.arange(20, device=device).repeat(batch_size, 1)  # [batch, 20]
+    # mask = indices == class_ids.unsqueeze(1)  # [batch, 20]
+    # new_indices = torch.where(mask, 
+    #                         torch.zeros_like(indices), 
+    #                         indices + 1)
+    # result = torch.gather(tmp, 1, new_indices.unsqueeze(-1).expand(-1, -1, tmp.shape[-1]))
+    
+    # return result
+        # tmp shape: [batch, 20, 768]
+    # class_ids shape: [batch]
+    batch_size = tmp.shape[0]
+    device = tmp.device
+    
+    # 创建一个新的tensor来存储重排后的结果
+    result = torch.zeros_like(tmp)
+    
+    # 对每个batch样本进行处理
+    for i in range(batch_size):
+        selected_idx = class_ids[i]
+        
+        # 获取需要移动到第一位的向量
+        selected_vector = tmp[i, selected_idx:selected_idx+1]  # 保持维度 [1, 768]
+        
+        # 获取其他向量并保持顺序
+        other_vectors = torch.cat([
+            tmp[i, :selected_idx],
+            tmp[i, selected_idx+1:]
+        ], dim=0)
+        
+        # 组合结果
+        result[i] = torch.cat([selected_vector, other_vectors], dim=0)
+    
+    return result
+
+
+
+def find_proposals_audio(feat1, feat2, proposals, threshold=0.5):
+    similarity = torch.softmax(torch.einsum('b n c, b t c -> b n t', feat1, feat2), dim=-1)[:,:,0]
+    _ids = similarity > threshold
+    _ids = _ids.unsqueeze(-1).unsqueeze(-1)
+    masked_proposals = proposals * _ids
+    combined_mask = (masked_proposals > 0).any(dim=1)
+    # Get top 8 most similar proposals
+    _, topk_indices = torch.topk(similarity, k=8, dim=1)  # b 8
+    topk_proposals = torch.gather(proposals, dim=1, index=topk_indices.unsqueeze(-1).unsqueeze(-1).expand(-1, -1, proposals.shape[2], proposals.shape[3]))  # b 8 h w
+
+
+    batch_size = similarity.shape[0]
+    h, w = proposals.shape[-2:]  # 64, 64
+    final_proposals = torch.zeros((batch_size, h, w), device=proposals.device)
+    batch_points = [[] for _ in range(batch_size)]
+    
+    # 使用3*3的腐蚀核
+    kernel = torch.ones(3, 3, device=proposals.device)
+
+    def get_points_from_mask(mask, num_points=2):
+        y_coords, x_coords = torch.where(mask)
+        if len(y_coords) == 0:
+            return []
+        
+        num_points = min(num_points, len(y_coords))
+        indices = torch.randperm(len(y_coords))[:num_points]
+        return [(y_coords[idx].item(), x_coords[idx].item()) for idx in indices]
+
+    def erode_and_sample(proposal, initial_erode_times, proposal_idx):
+        binary_proposal = proposal > 0.5
+        original_area = torch.sum(binary_proposal)
+        
+        for erode_times in range(initial_erode_times, -1, -1):
+            eroded = binary_proposal.clone()
+            
+            if erode_times > 0:
+                for step in range(erode_times):
+                    prev_area = torch.sum(eroded)
+                    eroded = torch.nn.functional.conv2d(
+                        eroded.float().unsqueeze(0).unsqueeze(0),
+                        kernel.unsqueeze(0).unsqueeze(0),
+                        padding=1
+                    ).squeeze() == 9
+                    
+                    current_area = torch.sum(eroded)
+                    # 如果单次腐蚀后面积减少太多（比如减少超过50%），提前停止腐蚀
+                    if current_area < prev_area * 0.5:
+                        break
+            
+            points = get_points_from_mask(eroded)
+            if points:
+                # print(f"Proposal {proposal_idx}: Original area={original_area}, "
+                    #   f"Final area={torch.sum(eroded)}, Erode times={step if erode_times > 0 else 0}")
+                return points
+        
+        # 如果腐蚀后找不到点，直接从原始proposal中采样
+        # print(f"Proposal {proposal_idx}: Using original proposal, area={original_area}")
+        return get_points_from_mask(binary_proposal)
+
+    for b in range(batch_size):
+        positive_ids = torch.where(similarity[b] > threshold)[0]
+        
+        if len(positive_ids) == 0:
+            positive_ids = torch.argmax(similarity[b]).unsqueeze(0)
+            
+        selected_proposals = proposals[b, positive_ids]
+        
+        for prop_idx in range(len(positive_ids)):
+            proposal = selected_proposals[prop_idx]
+            
+            # 调整腐蚀次数计算
+            area = torch.sum(proposal > 0.5)
+            # 对于64*64的零散mask，使用更保守的腐蚀次数
+            # 每500个像素点腐蚀1次，最多腐蚀4次
+            initial_erode_times = min(max(1, int(area // 500)), 4)
+            
+            points = erode_and_sample(proposal, initial_erode_times, prop_idx)
+            batch_points[b].extend(points)
+        
+        merged_proposal = torch.any(selected_proposals > 0.5, dim=0).float()
+        final_proposals[b] = merged_proposal
+    return combined_mask, batch_points,topk_proposals
+
+
+
+
+
+
+
+def find_proposals_v2(feat1, feat2, proposals, threshold=0.5):
+    similarity = torch.softmax(torch.einsum('b n c, b t c -> b n t', feat1, feat2), dim=-1)[:,:,0]
+    _ids = similarity > threshold
+    _ids = _ids.unsqueeze(-1).unsqueeze(-1)
+    masked_proposals = proposals * _ids
+    combined_mask = (masked_proposals > 0).any(dim=1)
+    # Get top 8 most similar proposals
+    _, topk_indices = torch.topk(similarity, k=8, dim=1)  # b 8
+    topk_proposals = torch.gather(proposals, dim=1, index=topk_indices.unsqueeze(-1).unsqueeze(-1).expand(-1, -1, proposals.shape[2], proposals.shape[3]))  # b 8 h w
+
+
+    batch_size = similarity.shape[0]
+    h, w = proposals.shape[-2:]  # 64, 64
+    final_proposals = torch.zeros((batch_size, h, w), device=proposals.device)
+    batch_points = [[] for _ in range(batch_size)]
+    
+    # 使用3*3的腐蚀核
+    kernel = torch.ones(3, 3, device=proposals.device)
+
+    def get_points_from_mask(mask, num_points=2):
+        y_coords, x_coords = torch.where(mask)
+        if len(y_coords) == 0:
+            return []
+        
+        num_points = min(num_points, len(y_coords))
+        indices = torch.randperm(len(y_coords))[:num_points]
+        return [(y_coords[idx].item(), x_coords[idx].item()) for idx in indices]
+
+    def erode_and_sample(proposal, initial_erode_times, proposal_idx):
+        binary_proposal = proposal > 0.5
+        original_area = torch.sum(binary_proposal)
+        
+        for erode_times in range(initial_erode_times, -1, -1):
+            eroded = binary_proposal.clone()
+            
+            if erode_times > 0:
+                for step in range(erode_times):
+                    prev_area = torch.sum(eroded)
+                    eroded = torch.nn.functional.conv2d(
+                        eroded.float().unsqueeze(0).unsqueeze(0),
+                        kernel.unsqueeze(0).unsqueeze(0),
+                        padding=1
+                    ).squeeze() == 9
+                    
+                    current_area = torch.sum(eroded)
+                    # 如果单次腐蚀后面积减少太多（比如减少超过50%），提前停止腐蚀
+                    if current_area < prev_area * 0.5:
+                        break
+            
+            points = get_points_from_mask(eroded)
+            if points:
+                # print(f"Proposal {proposal_idx}: Original area={original_area}, "
+                    #   f"Final area={torch.sum(eroded)}, Erode times={step if erode_times > 0 else 0}")
+                return points
+        
+        # 如果腐蚀后找不到点，直接从原始proposal中采样
+        # print(f"Proposal {proposal_idx}: Using original proposal, area={original_area}")
+        return get_points_from_mask(binary_proposal)
+
+    for b in range(batch_size):
+        positive_ids = torch.where(similarity[b] > threshold)[0]
+        
+        if len(positive_ids) == 0:
+            positive_ids = torch.argmax(similarity[b]).unsqueeze(0)
+            
+        selected_proposals = proposals[b, positive_ids]
+        
+        for prop_idx in range(len(positive_ids)):
+            proposal = selected_proposals[prop_idx]
+            
+            # 调整腐蚀次数计算
+            area = torch.sum(proposal > 0.5)
+            # 对于64*64的零散mask，使用更保守的腐蚀次数
+            # 每500个像素点腐蚀1次，最多腐蚀4次
+            initial_erode_times = min(max(1, int(area // 500)), 4)
+            
+            points = erode_and_sample(proposal, initial_erode_times, prop_idx)
+            batch_points[b].extend(points)
+        
+        merged_proposal = torch.any(selected_proposals > 0.5, dim=0).float()
+        final_proposals[b] = merged_proposal
+    return combined_mask.float(), batch_points,topk_proposals
 
 
 
@@ -540,30 +753,113 @@ def visualize_proposals_with_points(final_proposals, batch_points, save_dir=None
 
 
 
+# def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, save_dir=None):
+#     """
+#     可视化每个batch的mask和采样点
+    
+#     Args:
+#         final_proposals: torch.Tensor of shape (B, H, W)
+#         batch_points: list of lists, 每个子列表包含(y, x)坐标元组
+#         save_dir: 如果提供，将图片保存到指定目录
+#     """
+
+#     query_gt_mask = batch['query_mask']
+#     query_gt_mask = torch.nn.functional.interpolate(query_gt_mask.unsqueeze(1), (64, 64), mode='nearest').squeeze(1)
+#     if torch.is_tensor(query_gt_mask):
+#         query_gt_mask = query_gt_mask.cpu().numpy()
+
+#     batch_size = final_proposals.shape[0]
+    
+#     # 将tensor转移到CPU并转换为numpy数组
+#     if torch.is_tensor(final_proposals):
+#         final_proposals = final_proposals.cpu().numpy()
+    
+#     # 创建图像网格
+#     n_cols = min(batch_size, 5)  # 每行最多5张图，因为每个batch要显示2张
+#     n_rows = (batch_size + n_cols - 1) // n_cols * 2  # 每个batch要2行
+#     fig, axes = plt.subplots(n_rows, n_cols, figsize=(4*n_cols, 4*n_rows))
+#     if n_rows == 1 and n_cols == 1:
+#         axes = np.array([axes])
+#     axes = axes.reshape(n_rows, n_cols)
+    
+#     # 设置颜色映射
+#     colors = ['r', 'g', 'b', 'y', 'c', 'm']  # 不同点使用不同颜色
+    
+#     for idx in range(batch_size):
+#         row = (idx // n_cols) * 2
+#         col = idx % n_cols
+        
+#         # 显示proposal mask
+#         ax = axes[row, col]
+#         ax.imshow(final_proposals[idx], cmap='gray')
+        
+#         # 在mask上标注点
+#         points = batch_points[idx]
+#         for i, (y, x) in enumerate(points):
+#             color = colors[i % len(colors)]
+#             ax.scatter(x, y, c=color, s=100, marker='*')
+#             # 在点旁边添加编号
+#             ax.text(x+2, y+2, str(i+1), color=color, fontsize=12)
+            
+#         ax.set_title(f'Proposal {idx}')
+#         ax.axis('on')  # 显示坐标轴
+
+#         # 显示ground truth mask
+#         ax = axes[row+1, col]
+#         ax.imshow(query_gt_mask[idx], cmap='gray')
+#         ax.set_title(f'GT {idx}')
+#         ax.axis('on')
+        
+#     # 隐藏多余的子图
+#     for row in range(n_rows):
+#         for col in range(batch_size % n_cols if row == n_rows-1 else n_cols, n_cols):
+#             axes[row, col].axis('off')
+    
+#     plt.tight_layout()
+    
+#     # 如果提供了保存路径，保存图像
+#     if save_dir is not None:
+#         if not os.path.exists(save_dir):
+#             os.makedirs(save_dir)
+#         ymdhs = time.strftime("%Y%m%d%H%M%S", time.localtime())
+#         save_path= os.path.join(save_dir, f'proposals_with_points_{ymdhs}.png')
+#         plt.savefig(save_path)
+#         print(f"Saved to {save_path}")
+#         plt.close()
+#     else:
+#         plt.show()
+
+
 def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, save_dir=None):
     """
-    可视化每个batch的mask和采样点
+    可视化每个batch的mask、采样点和原始图像
     
     Args:
         final_proposals: torch.Tensor of shape (B, H, W)
         batch_points: list of lists, 每个子列表包含(y, x)坐标元组
+        batch: 包含query_mask和query_path的字典
         save_dir: 如果提供，将图片保存到指定目录
     """
-
+    
     query_gt_mask = batch['query_mask']
     query_gt_mask = torch.nn.functional.interpolate(query_gt_mask.unsqueeze(1), (64, 64), mode='nearest').squeeze(1)
     if torch.is_tensor(query_gt_mask):
         query_gt_mask = query_gt_mask.cpu().numpy()
-                                                
+        
+    # 读取并处理原始图像
+    imgs = [cv2.imread(img_path) for img_path in batch['query_path']]
+    imgs = [cv2.resize(img, (64, 64), interpolation=cv2.INTER_NEAREST) for img in imgs]
+    imgs = [cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for img in imgs]  # 转换为RGB格式
+    
     batch_size = final_proposals.shape[0]
     
     # 将tensor转移到CPU并转换为numpy数组
     if torch.is_tensor(final_proposals):
         final_proposals = final_proposals.cpu().numpy()
     
-    # 创建图像网格
-    n_cols = min(batch_size, 5)  # 每行最多5张图，因为每个batch要显示2张
-    n_rows = (batch_size + n_cols - 1) // n_cols * 2  # 每个batch要2行
+    # 创建图像网格，现在每个batch需要3行
+    n_cols = min(batch_size, 5)  # 每行最多5张图
+    n_rows = (batch_size + n_cols - 1) // n_cols * 3  # 每个batch要3行
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(4*n_cols, 4*n_rows))
     if n_rows == 1 and n_cols == 1:
         axes = np.array([axes])
@@ -573,7 +869,7 @@ def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, 
     colors = ['r', 'g', 'b', 'y', 'c', 'm']  # 不同点使用不同颜色
     
     for idx in range(batch_size):
-        row = (idx // n_cols) * 2
+        row = (idx // n_cols) * 3  # 现在是3的倍数
         col = idx % n_cols
         
         # 显示proposal mask
@@ -589,12 +885,18 @@ def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, 
             ax.text(x+2, y+2, str(i+1), color=color, fontsize=12)
             
         ax.set_title(f'Proposal {idx}')
-        ax.axis('on')  # 显示坐标轴
+        ax.axis('on')
 
         # 显示ground truth mask
         ax = axes[row+1, col]
         ax.imshow(query_gt_mask[idx], cmap='gray')
         ax.set_title(f'GT {idx}')
+        ax.axis('on')
+        
+        # 显示原始图像
+        ax = axes[row+2, col]
+        ax.imshow(imgs[idx])
+        ax.set_title(f'Image {idx}')
         ax.axis('on')
         
     # 隐藏多余的子图
@@ -609,11 +911,10 @@ def visualize_proposals_with_points_batch(final_proposals, batch_points, batch, 
         if not os.path.exists(save_dir):
             os.makedirs(save_dir)
         ymdhs = time.strftime("%Y%m%d%H%M%S", time.localtime())
-        save_path= os.path.join(save_dir, f'proposals_with_points_{ymdhs}.png')
+        save_path = os.path.join(save_dir, f'proposals_with_points_{ymdhs}.png')
         plt.savefig(save_path)
         print(f"Saved to {save_path}")
         plt.close()
     else:
         plt.show()
-
 

@@ -435,6 +435,7 @@ class DatasetPASCAL(Dataset):
             'support_paths': [os.path.join(self.img_path, name) + '.jpg' for name in support_names],
             'support_ignore_idxs': support_ignore_idxs,
             'class_id': torch.tensor(class_sample),
+            "voices": self.audio_embedding,
             # 'ex_paths': ex_paths,
             # 'ex_images': ex_images,
             # "fg_name": self.classes[class_sample],
@@ -715,6 +716,9 @@ class DatasetPASCAL(Dataset):
         return query_name, support_names, class_sample
 
     def sample_episode(self, idx):
+        # class_sample = 14
+        # query_name = self.build_img_metadata()[idx][0]
+        # query_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
         query_name, class_sample = self.img_metadata[idx]
 
         support_names = []

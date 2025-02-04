@@ -7,7 +7,9 @@ import einops
 import os
 import cv2
 import numpy as np
-from model.block import Weighted_GAP_Nway, unnorm, find_proposals, visualize_proposals_with_points_batch
+from model.block import Weighted_GAP_Nway, unnorm, visualize_proposals_with_points_batch,reorder_vectors_efficient
+# from model.block import find_proposals as find_proposals
+from model.block import find_proposals_v2 as find_proposals
 
 
 
@@ -62,13 +64,17 @@ class Decompose(nn.Module):
         return query_dino, support_dino
     
     def get_voice_proposals(self, batch):
-        voice_proposals,voice_points,topk = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['voice_embedding'], batch['query_sam_proposal'],threshold=0.4)
-        # visualize_proposals_with_points_batch(voice_proposals,voice_points,batch,save_dir='mine/ignore/voice-mask/proposals_with_points')
+
+        voice_proposals,voice_points,topk = find_proposals(batch['query_languagebind_feats_each_proposal'], reorder_vectors_efficient(batch["voices"], batch['class_id']).contiguous(), batch['query_sam_proposal'],threshold=0.7)
+        # visualize_proposals_with_points_batch(voice_proposals,voice_points,batch,save_dir='mine/ignore/voice-mask/proposals_with_points-new3')
         return voice_proposals,voice_points,topk
 
     def get_text_proposals(self, batch):
-        text_proposals,text_points,topk = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['text_embedding'][:,0], batch['query_sam_proposal'],threshold=0.35)
-        # visualize_proposals_with_points_batch(text_proposals,text_points,batch,save_dir='mine/ignore/text-mask/proposals_with_points')
+        # text_proposals,text_points,topk = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['text_embedding'][:,0], batch['query_sam_proposal'],threshold=0.35)
+
+        text_proposals,text_points,topk = find_proposals(batch['query_languagebind_feats_each_proposal'], batch['text_embedding'][:,0:21], batch['query_sam_proposal'],threshold=0.9)
+
+        # visualize_proposals_with_points_batch(text_proposals,text_points,batch,save_dir='mine/ignore/text-mask/proposals_with_points-new')
         return text_proposals,text_points,topk
     
     def get_visual_prototype_and_similarity(self, query_feat, support_feats, support_masks):
@@ -249,9 +255,8 @@ class Decompose(nn.Module):
         visual_fg_prototype, visual_fg_similarity = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"])
 
         # self.visualize_similarity_maps(batch["query_img"], visual_fg_similarity, saved_dir='logs/dfr/20250127-vis', prefix='dino')
-
-        voice_infos = self.get_voice_proposals(batch)
         text_infos  = self.get_text_proposals(batch)
+        voice_infos = self.get_voice_proposals(batch)
         # voice_proposals,voice_points, voice_topk_proposals = self.get_voice_proposals(batch)
         # text_proposals, text_points, text_topk_proposals  = self.get_text_proposals(batch)
 
