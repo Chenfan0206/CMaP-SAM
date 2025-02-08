@@ -19,12 +19,12 @@ class SLOP(nn.Module):
         super(SLOP, self).__init__()
 
         sam_dim = 256
-        # lb_dim = 768
+        lb_dim = 768
         dino_dim = 768
         self.args = args
 
         self.Decompose = Decompose(sam_type, vlm_backbone_type)
-        self.Fuse = Fuse(args, sam_dim, lb_dim)
+        # self.Fuse = Fuse(args, sam_dim, lb_dim)
         self.Reconstruct = Reconstruct(args, sam_dim, dino_dim, self.Decompose.sam_model.mask_decoder.state_dict())
         del self.Decompose.sam_model.mask_decoder
 
@@ -33,7 +33,7 @@ class SLOP(nn.Module):
 
     def set_train_mode(self):
         self.Decompose.set_train_mode()
-        self.Fuse.set_train_mode()
+        # self.Fuse.set_train_mode()
         self.Reconstruct.set_train_mode()
 
 
@@ -44,8 +44,13 @@ class SLOP(nn.Module):
     
     def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
         sparse_embeddings, dense_embeddings = [], []
+        # print("fg_mask", fg_mask.shape)
+        # exit()
         for item in fg_mask: # batch 分开处理
-            _item = item.unsqueeze(0)
+            # 送入到similarity_map_to_points的item是[1 h w]
+            # _item = item.unsqueeze(0)
+            _item = item
+            
             points,labels = similarity_map_to_points(_item, (1024,1024), t=0.8, down_sample= int(_item.shape[-1]/16))
             # print(len(points))
             coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
@@ -77,11 +82,8 @@ class SLOP(nn.Module):
         
         sparse_embeddings, dense_embeddings = self.similarity_2_points_2_sparse_dense(visual_fg_similarity, self.Decompose.sam_model.prompt_encoder)
         
-        print("sparse_embeddings", len(sparse_embeddings))
-        print("dense_embeddings", dense_embeddings.shape)
-        # print("sparse_embeddings", len(sparse_embeddings))
+
             
-        
         
         
 
@@ -90,7 +92,7 @@ class SLOP(nn.Module):
             query_sam_feat_last=query_sam_feat_last,
             query_dino=query_dino,
             # visual_fg_similarity=visual_fg_similarity,
-            sparse_embedding_list=sparse_embedding_list,
+            sparse_embedding_list=sparse_embeddings,
             dense_embeddings=dense_embeddings,
             hq_token=hq_token,
             prompt_encoder=self.Decompose.sam_model.prompt_encoder,
