@@ -53,16 +53,20 @@ class Decompose(nn.Module):
         return query_sam_feat_low0, query_sam_feat_last, support_sam_feat_last
         
     def get_dino_feat(self, batch):
-        bs = batch["query_img"].shape[0]
-        query_dino = self.image_encoder.extract_feat(torch.nn.functional.interpolate(batch["query_img"], size=(896,896), mode='bilinear', align_corners=False))[-1] # type: ignore
-
-        _support_img = einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')
-        _support_img = torch.nn.functional.interpolate(_support_img, size=(896,896), mode='bilinear', align_corners=False)
-        support_dino = self.image_encoder.extract_feat(_support_img)[-1] # type: ignore
-        support_dino = einops.rearrange(support_dino, '(b n) c h w -> b n c h w', b=bs)
+        if "query_dino_feat" in batch and "support_dino_feats" in batch:
+            return batch["query_dino_feat"], batch["support_dino_feats"]
+        else:
         
-        return query_dino, support_dino
-    
+            bs = batch["query_img"].shape[0]
+            query_dino = self.image_encoder.extract_feat(torch.nn.functional.interpolate(batch["query_img"], size=(896,896), mode='bilinear', align_corners=False))[-1] # type: ignore
+
+            _support_img = einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')
+            _support_img = torch.nn.functional.interpolate(_support_img, size=(896,896), mode='bilinear', align_corners=False)
+            support_dino = self.image_encoder.extract_feat(_support_img)[-1] # type: ignore
+            support_dino = einops.rearrange(support_dino, '(b n) c h w -> b n c h w', b=bs)
+            
+            return query_dino, support_dino
+        
     def get_voice_proposals(self, batch):
 
         voice_proposals,voice_points,topk = find_proposals(batch['query_languagebind_feats_each_proposal'], reorder_vectors_efficient(batch["voices"], batch['class_id']).contiguous(), batch['query_sam_proposal'],threshold=0.7)

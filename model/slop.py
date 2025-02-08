@@ -27,6 +27,8 @@ class SLOP(nn.Module):
         # self.Fuse = Fuse(args, sam_dim, lb_dim)
         self.Reconstruct = Reconstruct(args, sam_dim, dino_dim, self.Decompose.sam_model.mask_decoder.state_dict())
         del self.Decompose.sam_model.mask_decoder
+        
+        self.learnable_token = torch.nn.Parameter(torch.randn(1, 256))
 
         # self.reference_mode = args.reference_mode
 
@@ -91,15 +93,16 @@ class SLOP(nn.Module):
             query_sam_feats_low0=query_sam_feat_low0,
             query_sam_feat_last=query_sam_feat_last,
             query_dino=query_dino,
-            # visual_fg_similarity=visual_fg_similarity,
             sparse_embedding_list=sparse_embeddings,
             dense_embeddings=dense_embeddings,
-            hq_token=hq_token,
+            hq_token=self.learnable_token.expand(bs, -1),  # reshape from [1,c] to [bs,c]
             prompt_encoder=self.Decompose.sam_model.prompt_encoder,
-            query_coarse_priors=query_coarse_priors
+            query_coarse_priors=visual_fg_similarity
         )
 
-        return [logits, logits_refine], constrastive_loss
+        # return [logits, logits_refine], constrastive_loss
+        return logits, logits_refine
+    
 
 
 

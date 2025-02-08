@@ -459,8 +459,8 @@ class DatasetPASCAL(Dataset):
             # "query_sam_proposal_is_padding": query_sam_proposal_is_padding,
             # "support_sam_proposal_is_padding": support_sam_proposal_is_padding,
             # "support_mask_proposal_correspondence": support_mask_proposal_correspondence,
-            # # "query_dino_feat": query_dino_feat,
-            # # "support_dino_feats": support_dino_feats
+            # "query_dino_feat": query_dino_feat,
+            # "support_dino_feats": support_dino_feats
             
             
             }

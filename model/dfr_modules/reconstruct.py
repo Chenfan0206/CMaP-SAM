@@ -13,8 +13,8 @@ class Reconstruct(nn.Module):
         
         self.refiner = Refiner(sam_channel=sam_dim, dino_channel=dino_dim, 
                               inner_channel=64, dropout=0.1)
-        self.dense_fusion = HybridFusion(channels=sam_dim)
-        self.kshot_weight = nn.Parameter(torch.tensor(1.0)) # type: ignore
+        # self.dense_fusion = HybridFusion(channels=sam_dim)
+        # self.kshot_weight = nn.Parameter(torch.tensor(1.0)) # type: ignore
         
  
         self.mask_decoder = MaskDecoderHQ(args.sam_type, mask_decoder_state_dict)
@@ -89,8 +89,9 @@ class Reconstruct(nn.Module):
 
 
         logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
+        return logits, logits
 
 
-        logits_refine = self.refiner(sam_logit=logits,query_coarse_priors=query_coarse_priors,sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
+        # logits_refine = self.refiner(sam_logit=logits,query_coarse_priors=query_coarse_priors,sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
 
-        return logits, logits_refine   
+        # return logits, logits_refine   
