@@ -127,7 +127,7 @@ class Logger:
         cls.tbd_writer = SummaryWriter(os.path.join(cls.logpath, 'tbd/runs'))
 
         # Log arguments
-        logging.info('\n:=========== CST-SAM: Composable Visual and Textual Side-Tuning for SAM-based Cross-Domain Few-Shot Segmentation training (validation) ===========')
+        logging.info('\n:=========== SLOP-SAM: Markov Steady-state Location Prior for SAM-driven Few-shot Segmentation training (validation) ===========')
         for arg_key in args.__dict__:
             logging.info('| %20s: %-24s' % (arg_key, str(args.__dict__[arg_key])))
         logging.info(':==================================================\n')

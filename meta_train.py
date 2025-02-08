@@ -1,5 +1,5 @@
 
-r""" DFR: A Decompose-Fuse-Reconstruct Framework for Multi-Modal Few-Shot Segmentation"""
+r"""SLOP-SAM: Markov Steady-state Location Prior for SAM-driven Few-shot Segmentation"""
 import os
 import argparse
 import numpy as np
@@ -73,7 +73,7 @@ def visualize(batch, pred_mask, vis_dir, epoch,batch_idx):
 if __name__ == '__main__':
 
     # Arguments parsing
-    parser = argparse.ArgumentParser(description='DFR: A Decompose-Fuse-Reconstruct Framework for Multi-Modal Few-Shot Segmentation')
+    parser = argparse.ArgumentParser(description='SLOP-SAM: Markov Steady-state Location Prior for SAM-driven Few-shot Segmentation')
     parser.add_argument('--datapath', type=str, default='./Datasets_HSN')
     parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'pascal_all'])
     parser.add_argument('--fold', type=int, default=0, choices=[0, 1, 2, 3])

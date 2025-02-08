@@ -1,4 +1,4 @@
-r""" DFR: A Decompose-Fuse-Reconstruct Framework for Multi-Modal Few-Shot Segmentation
+r""" SLOP-SAM: Markov Steady-state Location Prior for SAM-driven Few-shot Segmentation
  """
 import sys
 sys.path.append("..")

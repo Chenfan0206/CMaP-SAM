@@ -54,55 +54,55 @@ class FSSDataset:
         #         transforms.Normalize(cls.img_mean, cls.img_std),
         #     ]
         # )
-        # if strong_aug:
-        #     print("using strong augmentation")
-        #     cls.train_transform = A.Compose([
-        #         A.RandomResizedCrop(height=480, width=480, p=1.0),
-        #         # A.RandomCrop(height=512, width=512, p=1.0),
-        #         A.HorizontalFlip(p=0.2),
-        #         A.VerticalFlip(p=0.2),
-        #         A.Rotate(limit=(-30, 30), border_mode=cv2.BORDER_REFLECT_101, p=0.2),
-        #         A.OneOf([
-        #             A.RandomBrightnessContrast(
-        #                 brightness_limit=(-0.3, 0.3), contrast_limit=(-0.3, 0.3), p=0.2),
-        #             A.RandomGamma(gamma_limit=(80, 120), p=0.2)
-        #         ]),
-        #         A.OneOf([
-        #             A.GaussNoise(var_limit=(10.0, 50.0), mean=0, p=0.2),
-        #             A.Blur(blur_limit=3, p=0.2),
-        #         ]),
-        #         A.OneOf([
-        #             A.ShiftScaleRotate(
-        #                 shift_limit=0.1, scale_limit=0.2, rotate_limit=45, p=0.2),
-        #             # A.ElasticTransform(alpha=1, sigma=50, alpha_affine=50, p=0.2)
-        #             A.OpticalDistortion(distort_limit=0.2, shift_limit=0.2, p=0.2),
-        #         ]),
-        #         A.OneOf([
-        #             A.RGBShift(r_shift_limit=15, g_shift_limit=15, b_shift_limit=15, p=0.2),
-        #             A.CLAHE(clip_limit=4.0, p=0.2),
-        #             A.HueSaturationValue(hue_shift_limit=20, sat_shift_limit=30, val_shift_limit=20, p=0.2),
-        #         ],p=0.2),
-        #         A.Resize(height=img_size, width=img_size, p=1.0),
-        #         A.Normalize(mean=cls.img_mean, std=cls.img_std),
-        #         ToTensorV2(),
-        #     ])
-        # else:
-        #     cls.train_transform = A.Compose([
-        #         A.HorizontalFlip(p=0.2),
-        #         A.VerticalFlip(p=0.1),
-        #         A.Rotate(limit=(-30, 30), border_mode=cv2.BORDER_REFLECT_101, p=0.2),
-        #         A.RandomResizedCrop(img_size, img_size,scale=(0.8, 1.0), ratio=(0.8, 1.2), p=0.2),
-        #         A.GaussNoise(var_limit=(10.0, 30.0), mean=0, p=0.1),
-        #         A.Resize(height=img_size, width=img_size, p=1.0),
-        #         A.Normalize(mean=cls.img_mean, std=cls.img_std),
-        #         ToTensorV2(),
-        #     ])
+        if strong_aug:
+            print("using strong augmentation")
+            cls.train_transform = A.Compose([
+                A.RandomResizedCrop(height=480, width=480, p=1.0),
+                # A.RandomCrop(height=512, width=512, p=1.0),
+                A.HorizontalFlip(p=0.2),
+                A.VerticalFlip(p=0.2),
+                A.Rotate(limit=(-30, 30), border_mode=cv2.BORDER_REFLECT_101, p=0.2),
+                A.OneOf([
+                    A.RandomBrightnessContrast(
+                        brightness_limit=(-0.3, 0.3), contrast_limit=(-0.3, 0.3), p=0.2),
+                    A.RandomGamma(gamma_limit=(80, 120), p=0.2)
+                ]),
+                A.OneOf([
+                    A.GaussNoise(var_limit=(10.0, 50.0), mean=0, p=0.2),
+                    A.Blur(blur_limit=3, p=0.2),
+                ]),
+                A.OneOf([
+                    A.ShiftScaleRotate(
+                        shift_limit=0.1, scale_limit=0.2, rotate_limit=45, p=0.2),
+                    # A.ElasticTransform(alpha=1, sigma=50, alpha_affine=50, p=0.2)
+                    A.OpticalDistortion(distort_limit=0.2, shift_limit=0.2, p=0.2),
+                ]),
+                A.OneOf([
+                    A.RGBShift(r_shift_limit=15, g_shift_limit=15, b_shift_limit=15, p=0.2),
+                    A.CLAHE(clip_limit=4.0, p=0.2),
+                    A.HueSaturationValue(hue_shift_limit=20, sat_shift_limit=30, val_shift_limit=20, p=0.2),
+                ],p=0.2),
+                A.Resize(height=img_size, width=img_size, p=1.0),
+                A.Normalize(mean=cls.img_mean, std=cls.img_std),
+                ToTensorV2(),
+            ])
+        else:
+            cls.train_transform = A.Compose([
+                A.HorizontalFlip(p=0.2),
+                A.VerticalFlip(p=0.1),
+                A.Rotate(limit=(-30, 30), border_mode=cv2.BORDER_REFLECT_101, p=0.2),
+                A.RandomResizedCrop(img_size, img_size,scale=(0.8, 1.0), ratio=(0.8, 1.2), p=0.2),
+                A.GaussNoise(var_limit=(10.0, 30.0), mean=0, p=0.1),
+                A.Resize(height=img_size, width=img_size, p=1.0),
+                A.Normalize(mean=cls.img_mean, std=cls.img_std),
+                ToTensorV2(),
+            ])
 
-        cls.train_transform = A.Compose([
-                        A.Resize(height=img_size, width=img_size, p=1.0),
-            A.Normalize(mean=cls.img_mean, std=cls.img_std), # 输入的是255级别的，normalize用到的mean, std 会乘以max value (255)
-            ToTensorV2(),
-        ])
+        # cls.train_transform = A.Compose([
+        #                 A.Resize(height=img_size, width=img_size, p=1.0),
+        #     A.Normalize(mean=cls.img_mean, std=cls.img_std), # 输入的是255级别的，normalize用到的mean, std 会乘以max value (255)
+        #     ToTensorV2(),
+        # ])
 
         cls.val_transform = A.Compose([
             A.Resize(height=img_size, width=img_size, p=1.0),
