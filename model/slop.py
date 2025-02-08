@@ -29,8 +29,13 @@ class SLOP(nn.Module):
         del self.Decompose.sam_model.mask_decoder
         
         self.learnable_token = torch.nn.Parameter(torch.randn(1, 256))
-
-        # self.reference_mode = args.reference_mode
+                
+        self.softAdapter =  nn.Sequential(
+            nn.Conv2d(1, 64, kernel_size=3, padding=1),
+            nn.GELU(),
+            nn.Conv2d(64, 256, kernel_size=1)
+        )
+        self.adapter_weight = nn.Parameter(torch.tensor(0.0)) # type: ignore    
 
 
     def set_train_mode(self):
@@ -53,7 +58,7 @@ class SLOP(nn.Module):
             # _item = item.unsqueeze(0)
             _item = item
             
-            points,labels = similarity_map_to_points(_item, (1024,1024), t=0.8, down_sample= int(_item.shape[-1]/16))
+            points,labels = similarity_map_to_points(_item, (1024,1024), t=0.9, down_sample= int(_item.shape[-1]/16))
             # print(len(points))
             coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
             labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
@@ -83,12 +88,8 @@ class SLOP(nn.Module):
             query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity = self.Decompose(batch)
         
         sparse_embeddings, dense_embeddings = self.similarity_2_points_2_sparse_dense(visual_fg_similarity, self.Decompose.sam_model.prompt_encoder)
+        dense_embeddings = dense_embeddings + self.softAdapter(visual_fg_similarity)*self.adapter_weight
         
-
-            
-        
-        
-
         logits, logits_refine = self.Reconstruct(batch=batch,
             query_sam_feats_low0=query_sam_feat_low0,
             query_sam_feat_last=query_sam_feat_last,
