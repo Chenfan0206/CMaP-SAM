@@ -88,10 +88,11 @@ class Reconstruct(nn.Module):
         logits = self.forward_mask_decoder(query_feats=query_sam_feat_last , q_sparse_em=sparse_embedding_list,q_dense_em= dense_embeddings,interm_embeddings=interm_embeddings, hq_token_weight = hq_token, prompt_encoder=prompt_encoder)# 2 个 [1 1 256 256]
 
 
-        logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
-        return logits, logits
+        # logits = F.interpolate(torch.cat(logits, dim=0), size=img_size, mode="bilinear", align_corners=False)
+        logits = torch.cat(logits, dim=0)
+        
 
+        logits_refine = self.refiner(sam_logit=logits, query_coarse_priors=query_coarse_priors, sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"])
+        
 
-        # logits_refine = self.refiner(sam_logit=logits,query_coarse_priors=query_coarse_priors,sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"], proposal = batch["query_sam_proposal"].float())
-
-        # return logits, logits_refine   
+        return  F.interpolate(logits, size=img_size, mode="bilinear", align_corners=False), F.interpolate(logits_refine, size=img_size, mode="bilinear", align_corners=False)
