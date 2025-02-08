@@ -133,9 +133,11 @@ class Decompose(nn.Module):
             # bg_sm = self.affinity_enhance(Aqq, bg_sm)
             # _bg.append(bg_sm)
         
-        tmp = self.affinity_enhance_qs(Aqs, fg_support_masks)
-        _fg.append(tmp)
-        _fg.append(self.affinity_enhance(Aqq, tmp))
+        return fg_support_proto, fg_sm
+        
+        # tmp = self.affinity_enhance_qs(Aqs, fg_support_masks)
+        # _fg.append(tmp)
+        # _fg.append(self.affinity_enhance(Aqq, tmp))
 
         # tmp = self.affinity_enhance_qs(Aqs, bg_support_masks)
         # _bg.append(tmp)
@@ -145,7 +147,7 @@ class Decompose(nn.Module):
         # return fg_support_proto, bg_support_proto, fg_sm_qs, bg_sm_qs, Aqq
 
         # return fg_support_proto, bg_support_proto, torch.cat(_fg,dim=1), torch.cat(_bg,dim=1),Aqq
-        return fg_support_proto, torch.cat(_fg,dim=1)
+        # return fg_support_proto, torch.cat(_fg,dim=1)
     
 
     def get_affinit(self, query_feat_norm, support_feats, support_masks):
@@ -255,13 +257,16 @@ class Decompose(nn.Module):
         visual_fg_prototype, visual_fg_similarity = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"])
 
         # self.visualize_similarity_maps(batch["query_img"], visual_fg_similarity, saved_dir='logs/dfr/20250127-vis', prefix='dino')
-        text_infos  = self.get_text_proposals(batch)
-        voice_infos = self.get_voice_proposals(batch)
+        # text_infos  = self.get_text_proposals(batch)
+        # voice_infos = self.get_voice_proposals(batch)
         # voice_proposals,voice_points, voice_topk_proposals = self.get_voice_proposals(batch)
         # text_proposals, text_points, text_topk_proposals  = self.get_text_proposals(batch)
 
 
-        return query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity, voice_infos, text_infos
+        # return query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity, voice_infos, text_infos
+    
+        return query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity
+    
 
 
 

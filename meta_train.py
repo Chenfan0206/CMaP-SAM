@@ -13,7 +13,9 @@ from common import utils
 from data.dataset import FSSDataset
 from common.loss import compute_objective, compute_objective_multistage, ensemble_logits
 # from model.CST_SAM import CST_SAM, unnorm
-from model.dfr import DFR
+# from model.dfr import DFR
+from model.slop import SLOP
+
 from model.block import unnorm
 
 
@@ -154,7 +156,7 @@ if __name__ == '__main__':
         Logger.info(f"Logging to {project_dir}")
     
     # Model initialization
-    model = DFR(args, args.vlm_backbone_type, args.sam_type)
+    model = SLOP(args, args.vlm_backbone_type, args.sam_type)
     utils.set_model_mode(model, training=True)
     
     all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]

@@ -80,7 +80,7 @@ class DatasetPASCAL(Dataset):
         self.classes =  ['airplane', 'bicycle', 'bird', 'boat', 'bottle', 'bus', 'car', 'cat', 'chair', 'cow', 'dining table', 'dog', 'horse', 'motorbike', 'person', 'potted plant', 'sheep', 'sofa', 'train', 'tv monitor']
         
         
-        self.caching_feats()
+        # self.caching_feats()
         
         
     def caching_feats(self):
@@ -310,20 +310,20 @@ class DatasetPASCAL(Dataset):
         
         
         # fg_bg_embeddings = self.fg_bg_embeddings[class_sample]
-        text_embedding = self.text_embedding[class_sample]
-        voice_embedding = self.audio_embedding[class_sample]
+        # text_embedding = self.text_embedding[class_sample]
+        # voice_embedding = self.audio_embedding[class_sample]
         
         # query_languagebind_feats = self.cache_feats[query_name].squeeze(0)
         # support_languagebind_feats = torch.cat([self.cache_feats[name] for name in support_names],dim=0)
         
 
-        # (
-        #     query_img,
-        #     query_cmask,
-        #     support_imgs,
-        #     support_cmasks,
-        #     org_qry_imsize,
-        # ) = self.load_frame(query_name, support_names)
+        (
+            query_img,
+            query_cmask,
+            support_imgs,
+            support_cmasks,
+            org_qry_imsize,
+        ) = self.load_frame(query_name, support_names)
         
         # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat, support_sam_feats = self.load_frame(query_name, support_names)
         # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat, support_sam_feats, query_languagebind_feats, support_languagebind_feats = self.load_frame(query_name, support_names)
@@ -331,7 +331,7 @@ class DatasetPASCAL(Dataset):
         
         # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal, query_sam_feat, support_sam_feats, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal = self.load_frame(query_name, support_names)
         
-        query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding  = self.load_frame(query_name, support_names)
+        # query_img, query_cmask, support_imgs, support_cmasks, org_qry_imsize, query_sam_proposal,support_sam_proposals, query_sam_feat_each_proposal,support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding  = self.load_frame(query_name, support_names)
       
         # query_sam_proposal = torch.nn.functional.interpolate(query_sam_proposal.unsqueeze(0).float(),size=(128,128),mode='nearest').squeeze()
         
@@ -419,7 +419,7 @@ class DatasetPASCAL(Dataset):
         support_ignore_idxs = torch.stack(support_ignore_idxs)
         
         
-        support_mask_proposal_correspondence = compute_proposal_match_matrix(support_masks, support_sam_proposals, ratio_threshold=0.4)
+        # support_mask_proposal_correspondence = compute_proposal_match_matrix(support_masks, support_sam_proposals, ratio_threshold=0.4)
         
         
         batch = {
@@ -435,7 +435,7 @@ class DatasetPASCAL(Dataset):
             'support_paths': [os.path.join(self.img_path, name) + '.jpg' for name in support_names],
             'support_ignore_idxs': support_ignore_idxs,
             'class_id': torch.tensor(class_sample),
-            "voices": self.audio_embedding,
+            # "voices": self.audio_embedding,
             # 'ex_paths': ex_paths,
             # 'ex_images': ex_images,
             # "fg_name": self.classes[class_sample],
@@ -444,23 +444,23 @@ class DatasetPASCAL(Dataset):
             # "fg_bg_embeddings": fg_bg_embeddings,
             # "query_languagebind_feats": query_languagebind_feats,
             # "support_languagebind_feats": support_languagebind_feats,
-            "text_embedding": text_embedding,
+            # "text_embedding": text_embedding,
+            # # "query_sam_proposal": query_sam_proposal,
+            # # "support_sam_proposals": support_sam_proposals,
+            # # "query_sam_feat": query_sam_feat,
+            # # "support_sam_feats": support_sam_feats,
+            # "support_sam_proposals":support_sam_proposals,
             # "query_sam_proposal": query_sam_proposal,
-            # "support_sam_proposals": support_sam_proposals,
-            # "query_sam_feat": query_sam_feat,
-            # "support_sam_feats": support_sam_feats,
-            "support_sam_proposals":support_sam_proposals,
-            "query_sam_proposal": query_sam_proposal,
-            "query_sam_feat_each_proposal": query_sam_feat_each_proposal,
-            "support_sam_feat_each_proposal": support_sam_feat_each_proposal,
-            "query_languagebind_feats_each_proposal": query_languagebind_feats_each_proposal,
-            "support_languagebind_feats_each_proposal": support_languagebind_feats_each_proposal,
-            "voice_embedding": voice_embedding,
-            "query_sam_proposal_is_padding": query_sam_proposal_is_padding,
-            "support_sam_proposal_is_padding": support_sam_proposal_is_padding,
-            "support_mask_proposal_correspondence": support_mask_proposal_correspondence,
-            # "query_dino_feat": query_dino_feat,
-            # "support_dino_feats": support_dino_feats
+            # "query_sam_feat_each_proposal": query_sam_feat_each_proposal,
+            # "support_sam_feat_each_proposal": support_sam_feat_each_proposal,
+            # "query_languagebind_feats_each_proposal": query_languagebind_feats_each_proposal,
+            # "support_languagebind_feats_each_proposal": support_languagebind_feats_each_proposal,
+            # "voice_embedding": voice_embedding,
+            # "query_sam_proposal_is_padding": query_sam_proposal_is_padding,
+            # "support_sam_proposal_is_padding": support_sam_proposal_is_padding,
+            # "support_mask_proposal_correspondence": support_mask_proposal_correspondence,
+            # # "query_dino_feat": query_dino_feat,
+            # # "support_dino_feats": support_dino_feats
             
             
             }
@@ -511,12 +511,7 @@ class DatasetPASCAL(Dataset):
         
    
     def load_frame(self, query_name, support_names):
-        
-        # print_time = True 
-        print_time = False
-        
-        
-        
+                
         if self.query_type == "random":
             query_type = np.random.choice(["natural","tir"])
         else:
@@ -533,59 +528,86 @@ class DatasetPASCAL(Dataset):
         
         support_imgs = [self.read_img(name, support_type) for name in support_names]
         support_masks = [self.read_mask(name) for name in support_names]
-        if print_time:
-            print("load image time: ", time.time() - start_time)
         
-        start_time = time.time()
-        query_sam_proposal, query_sam_proposal_is_padding = self.read_sam_proposal(query_name, query_type)
-        tmp = [self.read_sam_proposal(name, support_type) for name in support_names]
-        support_sam_proposals = torch.stack([item[0] for item in tmp])
-        support_sam_proposal_is_padding = torch.stack([item[1] for item in tmp])
-        if print_time:
-            print("load sam proposal time: ", time.time() - start_time)
+        return query_img, query_mask, support_imgs, support_masks, org_qry_imsize
+   
+   
+    # def load_frame(self, query_name, support_names):
+        
+    #     # print_time = True 
+    #     print_time = False
         
         
         
-        # start_time = time.time()
-        # query_sam_feat_last, query_sam_feat_low0123 = self.read_query_sam_feat(query_name, query_type)
-        # support_sam_feats_last = torch.stack([self.read_support_sam_feat(name, support_type)for name in support_names])
-        # if print_time:
-        #     print("load sam feature time: ", time.time() - start_time)
+    #     if self.query_type == "random":
+    #         query_type = np.random.choice(["natural","tir"])
+    #     else:
+    #         query_type = self.query_type
+    #     if self.support_type == "random":
+    #         support_type = np.random.choice(["natural","tir"])
+    #     else:
+    #         support_type = self.support_type
+        
+    #     start_time = time.time()
+    #     query_img = self.read_img(query_name, query_type)
+    #     query_mask = self.read_mask(query_name)
+    #     org_qry_imsize = query_img.shape[:2]
+        
+    #     support_imgs = [self.read_img(name, support_type) for name in support_names]
+    #     support_masks = [self.read_mask(name) for name in support_names]
+    #     if print_time:
+    #         print("load image time: ", time.time() - start_time)
+        
+    #     start_time = time.time()
+    #     query_sam_proposal, query_sam_proposal_is_padding = self.read_sam_proposal(query_name, query_type)
+    #     tmp = [self.read_sam_proposal(name, support_type) for name in support_names]
+    #     support_sam_proposals = torch.stack([item[0] for item in tmp])
+    #     support_sam_proposal_is_padding = torch.stack([item[1] for item in tmp])
+    #     if print_time:
+    #         print("load sam proposal time: ", time.time() - start_time)
+        
+        
+        
+    #     # start_time = time.time()
+    #     # query_sam_feat_last, query_sam_feat_low0123 = self.read_query_sam_feat(query_name, query_type)
+    #     # support_sam_feats_last = torch.stack([self.read_support_sam_feat(name, support_type)for name in support_names])
+    #     # if print_time:
+    #     #     print("load sam feature time: ", time.time() - start_time)
     
      
-        # padding or truncate to goal length
-        start_time = time.time()
-        goal_length = 64
-        query_sam_feat_each_proposal = self.read_proposal_sam_feat(query_name, query_type)
-        query_sam_feat_each_proposal, _ = self.padding_with_attention_mask(query_sam_feat_each_proposal, goal_length)
+    #     # padding or truncate to goal length
+    #     start_time = time.time()
+    #     goal_length = 64
+    #     query_sam_feat_each_proposal = self.read_proposal_sam_feat(query_name, query_type)
+    #     query_sam_feat_each_proposal, _ = self.padding_with_attention_mask(query_sam_feat_each_proposal, goal_length)
         
 
-        support_sam_feat_each_proposal = [self.read_proposal_sam_feat(name, support_type) for name in support_names]
-        tmp   = [self.padding_with_attention_mask(item, goal_length) for item in support_sam_feat_each_proposal]
-        support_sam_feat_each_proposal = torch.stack([item[0] for item in tmp])
-        # _ = torch.stack([item[1] for item in tmp])
-        if print_time:
-            print("load sam_feat_each_proposal time: ", time.time() - start_time)
+    #     support_sam_feat_each_proposal = [self.read_proposal_sam_feat(name, support_type) for name in support_names]
+    #     tmp   = [self.padding_with_attention_mask(item, goal_length) for item in support_sam_feat_each_proposal]
+    #     support_sam_feat_each_proposal = torch.stack([item[0] for item in tmp])
+    #     # _ = torch.stack([item[1] for item in tmp])
+    #     if print_time:
+    #         print("load sam_feat_each_proposal time: ", time.time() - start_time)
         
 
-        start_time = time.time()        
-        query_languagebind_feats_each_proposal = self.read_proposal_lb_feat(query_name, query_type)
-        query_languagebind_feats_each_proposal, _ = self.padding_with_attention_mask(query_languagebind_feats_each_proposal, goal_length)
+    #     start_time = time.time()        
+    #     query_languagebind_feats_each_proposal = self.read_proposal_lb_feat(query_name, query_type)
+    #     query_languagebind_feats_each_proposal, _ = self.padding_with_attention_mask(query_languagebind_feats_each_proposal, goal_length)
         
-        support_languagebind_feats_each_proposal = [self.read_proposal_lb_feat(name, support_type) for name in support_names]
-        tmp = [self.padding_with_attention_mask(item, goal_length) for item in support_languagebind_feats_each_proposal]
-        support_languagebind_feats_each_proposal = torch.stack([item[0] for item in tmp])
-        # support_languagebind_feats_each_proposal_mask = torch.stack([item[1] for item in tmp])
+    #     support_languagebind_feats_each_proposal = [self.read_proposal_lb_feat(name, support_type) for name in support_names]
+    #     tmp = [self.padding_with_attention_mask(item, goal_length) for item in support_languagebind_feats_each_proposal]
+    #     support_languagebind_feats_each_proposal = torch.stack([item[0] for item in tmp])
+    #     # support_languagebind_feats_each_proposal_mask = torch.stack([item[1] for item in tmp])
         
 
-        if print_time:
-            print("load languagebind_feats_each_proposal time: ", time.time() - start_time)
+    #     if print_time:
+    #         print("load languagebind_feats_each_proposal time: ", time.time() - start_time)
         
-        # exit()
+    #     # exit()
          
                                 
         
-        return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding
+    #     return query_img, query_mask, support_imgs, support_masks, org_qry_imsize, query_sam_proposal, support_sam_proposals, query_sam_feat_each_proposal, support_sam_feat_each_proposal, query_languagebind_feats_each_proposal, support_languagebind_feats_each_proposal, query_sam_proposal_is_padding, support_sam_proposal_is_padding
     
     
     
