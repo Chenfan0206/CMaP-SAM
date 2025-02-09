@@ -1,5 +1,5 @@
 
-r""" DFR: A Decompose-Fuse-Reconstruct Framework for Multi-Modal Few-Shot Segmentation"""
+r"""SLOP-SAM: Markov Steady-state Location Prior for SAM-driven Few-shot Segmentation"""
 import os
 import argparse
 import numpy as np
@@ -13,7 +13,8 @@ from common import utils
 from data.dataset import FSSDataset
 from common.loss import compute_objective,compute_objective_multistage, ensemble_logits
 # from model.CST_SAM import CST_SAM
-from model.dfr import DFR
+# from model.dfr import DFR
+from model.slop import SLOP
 from model.block import unnorm
 from segment_anything import sam_model_registry
 from model.clip import clip
@@ -103,7 +104,9 @@ def validate(accelerator,args, model, dataloader, training):
             # logit_masks= model(batch, training=False,benchmark=args.benchmark)
 
             if args.nshot == 1:
-                logit_masks,contrastive_loss  = model(batch, training=False,benchmark=args.benchmark)
+                # logit_masks= model(batch, training=False, benchmark=val_benchmark)
+                logit_masks= model(batch, training=False, benchmark=args.benchmark)
+                
 
 
                 logit_mask = ensemble_logits(logit_masks)
@@ -124,11 +127,11 @@ def validate(accelerator,args, model, dataloader, training):
                 _all_support['support_masks'] = batch['support_masks'] # 16 5 384 384
                 _all_support['support_names'] = batch['support_names'] # [(16个name) ()]
                 _all_support['support_paths'] = batch['support_paths'] # [(16个paths) ()]
-                _all_support['support_sam_proposals'] = batch['support_sam_proposals'] # 16 5 100 4
-                _all_support['support_sam_feat_each_proposal'] = batch['support_sam_feat_each_proposal'] # 16 5 100 768 
-                _all_support['support_languagebind_feats_each_proposal'] = batch['support_languagebind_feats_each_proposal'] # 16 5 100 768
-                _all_support['support_sam_proposal_is_padding'] = batch['support_sam_proposal_is_padding'] # 16 5 100
-                _all_support['support_mask_proposal_correspondence'] = batch['support_mask_proposal_correspondence'] # 16 5 100 384 384
+                # _all_support['support_sam_proposals'] = batch['support_sam_proposals'] # 16 5 100 4
+                # _all_support['support_sam_feat_each_proposal'] = batch['support_sam_feat_each_proposal'] # 16 5 100 768 
+                # _all_support['support_languagebind_feats_each_proposal'] = batch['support_languagebind_feats_each_proposal'] # 16 5 100 768
+                # _all_support['support_sam_proposal_is_padding'] = batch['support_sam_proposal_is_padding'] # 16 5 100
+                # _all_support['support_mask_proposal_correspondence'] = batch['support_mask_proposal_correspondence'] # 16 5 100 384 384
                 if args.benchmark=="pascal":
                     _all_support['support_ignore_idxs'] = batch['support_ignore_idxs'] # # 16 5 384 384
                 
@@ -137,14 +140,15 @@ def validate(accelerator,args, model, dataloader, training):
                     batch['support_masks'] = _all_support['support_masks'][:,i:i+1]
                     batch['support_names'] = _all_support['support_names'][i]
                     batch['support_paths'] = _all_support['support_paths'][i]
-                    batch['support_sam_proposals'] = _all_support['support_sam_proposals'][:,i:i+1]
-                    batch['support_sam_feat_each_proposal'] = _all_support['support_sam_feat_each_proposal'][:,i:i+1]
-                    batch['support_languagebind_feats_each_proposal'] = _all_support['support_languagebind_feats_each_proposal'][:,i:i+1]
-                    batch['support_sam_proposal_is_padding'] = _all_support['support_sam_proposal_is_padding'][:,i:i+1]
-                    batch['support_mask_proposal_correspondence'] = _all_support['support_mask_proposal_correspondence'][:,i:i+1]
+                    # batch['support_sam_proposals'] = _all_support['support_sam_proposals'][:,i:i+1]
+                    # batch['support_sam_feat_each_proposal'] = _all_support['support_sam_feat_each_proposal'][:,i:i+1]
+                    # batch['support_languagebind_feats_each_proposal'] = _all_support['support_languagebind_feats_each_proposal'][:,i:i+1]
+                    # batch['support_sam_proposal_is_padding'] = _all_support['support_sam_proposal_is_padding'][:,i:i+1]
+                    # batch['support_mask_proposal_correspondence'] = _all_support['support_mask_proposal_correspondence'][:,i:i+1]
                     if args.benchmark=="pascal":
                         batch['support_ignore_idxs'] = _all_support['support_ignore_idxs'][:,i:i+1]
-                    logit_masks,contrastive_loss  = model(batch, training=False,benchmark=args.benchmark)
+                    # logit_masks,contrastive_loss  = model(batch, training=False,benchmark=args.benchmark)
+                    logit_masks= model(batch, training=False, benchmark=args.benchmark)
                     logit_mask = ensemble_logits(logit_masks)
                     pred_mask_logits_list.append(torch.sigmoid(logit_mask))
 
@@ -300,8 +304,7 @@ if __name__ == '__main__':
     parser.add_argument('--load', default=None)
     parser.add_argument('--checkpoints_total_limit', type=int, default=3) # 保存的模型数量限制
     parser.add_argument('--extra_log_name', type=str, default='') 
-
-    parser.add_argument("--testing_reference_mode", type=str, default="visual", choices=["audio", "text", "visual", "audio+visual", "audio+text", "visual+text", "audio+visual+text", "random"], help="Reference mode ")
+    parser.add_argument('--topk', type=int, default=8) 
 
     
     args = parser.parse_args()
@@ -339,7 +342,8 @@ if __name__ == '__main__':
 
     # model = CST_SAM(args, args.vlm_backbone_type, args.sam_type)
     # all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]
-    model = DFR(args, args.vlm_backbone_type, args.sam_type)
+    # model = DFR(args, args.vlm_backbone_type, args.sam_type)
+    model = SLOP(args, args.vlm_backbone_type, args.sam_type)
 
 
     utils.set_model_mode(model, training=False)

@@ -73,8 +73,8 @@ class DatasetFSSV1(Dataset):
 
 
     def __len__(self):
-        # return len(self.img_metadata)
-        return self.num
+        return len(self.img_metadata)
+        # return self.num
         # return 50
 
     def get_gabor_response(self,image):
@@ -151,9 +151,9 @@ class DatasetFSSV1(Dataset):
 
                  'class_id': torch.tensor(class_sample),
                 #  'fg_name': self.classes[class_sample],
-                 'fg_name': self.classes[class_sample-760], # train val not generate fg_name
+                #  'fg_name': self.classes[class_sample-760], # train val not generate fg_name
                 # 'possible_bg_names': self.fg_bg_classes[self.classes[class_sample]],
-                'possible_bg_names': self.fg_bg_classes[self.classes[class_sample-760]], # train val not generate fg_name
+                # 'possible_bg_names': self.fg_bg_classes[self.classes[class_sample-760]], # train val not generate fg_name
                 "query_ignore_idx":torch.zeros_like(query_mask),
                 "edge": torch.tensor(edge)}
 

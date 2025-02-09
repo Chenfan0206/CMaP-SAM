@@ -7,9 +7,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 import einops
 import numpy as np
-from .dfr_modules.decompose import Decompose
-from .dfr_modules.fuse import Fuse
-from .dfr_modules.reconstruct import Reconstruct
+from .slop_modules.markov import Markov
+from .slop_modules.fuse import Fuse
+from .slop_modules.reconstruct import Reconstruct
 from model.block import similarity_map_to_points
 
 
@@ -23,10 +23,10 @@ class SLOP(nn.Module):
         dino_dim = 768
         self.args = args
 
-        self.Decompose = Decompose(sam_type, vlm_backbone_type)
+        self.Markov = Markov(sam_type, vlm_backbone_type,args)
         # self.Fuse = Fuse(args, sam_dim, lb_dim)
-        self.Reconstruct = Reconstruct(args, sam_dim, dino_dim, self.Decompose.sam_model.mask_decoder.state_dict())
-        del self.Decompose.sam_model.mask_decoder
+        self.Reconstruct = Reconstruct(args, sam_dim, dino_dim, self.Markov.sam_model.mask_decoder.state_dict())
+        del self.Markov.sam_model.mask_decoder
         
         self.learnable_token = torch.nn.Parameter(torch.randn(1, 256))
                 
@@ -39,7 +39,7 @@ class SLOP(nn.Module):
 
 
     def set_train_mode(self):
-        self.Decompose.set_train_mode()
+        self.Markov.set_train_mode()
         # self.Fuse.set_train_mode()
         self.Reconstruct.set_train_mode()
 
@@ -85,9 +85,9 @@ class SLOP(nn.Module):
 
 
         with torch.no_grad():
-            query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity = self.Decompose(batch)
+            query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity = self.Markov(batch)
         
-        sparse_embeddings, dense_embeddings = self.similarity_2_points_2_sparse_dense(visual_fg_similarity, self.Decompose.sam_model.prompt_encoder)
+        sparse_embeddings, dense_embeddings = self.similarity_2_points_2_sparse_dense(visual_fg_similarity, self.Markov.sam_model.prompt_encoder)
         dense_embeddings = dense_embeddings + self.softAdapter(visual_fg_similarity)*self.adapter_weight
         
         logits, logits_refine = self.Reconstruct(batch=batch,
@@ -97,7 +97,7 @@ class SLOP(nn.Module):
             sparse_embedding_list=sparse_embeddings,
             dense_embeddings=dense_embeddings,
             hq_token=self.learnable_token.expand(bs, -1),  # reshape from [1,c] to [bs,c]
-            prompt_encoder=self.Decompose.sam_model.prompt_encoder,
+            prompt_encoder=self.Markov.sam_model.prompt_encoder,
             query_coarse_priors=visual_fg_similarity
         )
 

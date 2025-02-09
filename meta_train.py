@@ -75,7 +75,7 @@ if __name__ == '__main__':
     # Arguments parsing
     parser = argparse.ArgumentParser(description='SLOP-SAM: Markov Steady-state Location Prior for SAM-driven Few-shot Segmentation')
     parser.add_argument('--datapath', type=str, default='./Datasets_HSN')
-    parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'pascal_all'])
+    parser.add_argument('--benchmark', type=str, default='pascal_all', choices=['pascal', 'coco', 'pascal_all', 'fss1000', 'deepglobe', 'lung', 'isic'])
     parser.add_argument('--fold', type=int, default=0, choices=[0, 1, 2, 3])
     # parser.add_argument('--condition', type=str, default='scribble', choices=['point', 'scribble', 'box', 'mask'])
 
@@ -106,13 +106,14 @@ if __name__ == '__main__':
     parser.add_argument('--checkpoints_total_limit', type=int, default=100) # 保存的模型数量限制
     parser.add_argument('--extra_log_name', type=str, default='') # 梯度累积步数
     parser.add_argument('--val_interval', type=int, default=1000)
+    parser.add_argument('--topk', type=int, default=8) 
 
-    parser.add_argument("--weight_constrastive_loss", type=float, default=0.1, help="Weight of the constrastive loss.")
 
-    parser.add_argument("--training_reference_mode", type=str, default="visual", choices=["audio", "text", "visual", "audio+visual", "audio+text", "visual+text", "audio+visual+text", "random"], help="Reference mode ")
-    parser.add_argument("--testing_reference_mode", type=str, default="visual", choices=["audio", "text", "visual", "audio+visual", "audio+text", "visual+text", "audio+visual+text", "random"], help="Reference mode ")
     
     args = parser.parse_args()
+    
+    if args.benchmark == 'coco':
+        args.val_interval = 3000
     
     
 
@@ -134,9 +135,11 @@ if __name__ == '__main__':
     branch_name = os.popen('git rev-parse --abbrev-ref HEAD').read().strip() if not args.debug else 'debug'
     logtime = datetime.datetime.now().__format__('_%Y%m%d_%H%M%S')
     if args.extra_log_name == '':
-        project_dir = os.path.join('logs/{}'.format(args.benchmark), branch_name, "fold_{}".format(args.fold), logtime)
+        # project_dir = os.path.join('logs/{}'.format(args.benchmark), branch_name, "fold_{}".format(args.fold), logtime)
+        project_dir = os.path.join('logs/{}/{}'.format(args.benchmark, "#slop"), branch_name, "fold_{}".format(args.fold), logtime)
+        
     else:
-        project_dir = os.path.join('logs/{}'.format(args.benchmark), "{}_{}".format(branch_name, args.extra_log_name), "fold_{}".format(args.fold), logtime) 
+        project_dir = os.path.join('logs/{}/{}'.format(args.benchmark, "slop"), "{}_{}".format(branch_name, args.extra_log_name), "fold_{}".format(args.fold), logtime) 
     accelerator_project_config = ProjectConfiguration(project_dir=project_dir)
 
     accelerator = Accelerator(
@@ -242,13 +245,16 @@ if __name__ == '__main__':
     #     val_splits = ['test','val','val', 'val']
     if args.benchmark == 'pascal_all':
         val_benchmarks = ["deepglobe", "lung", "isic", "fss1000"]
-        val_splits = ['val','val', 'val', 'test']
+        val_splits = ['val','val', 'val', 'val']
     if args.benchmark == 'pascal':
         val_benchmarks = ['pascal']
         val_splits = ['val']
     if args.benchmark == 'coco':
         val_benchmarks = ['coco']
         val_splits = ['val']
+    if args.benchmark == 'fss1000':
+        val_benchmarks = ['fss1000']
+        val_splits = ['test']
 
     # val_benchmarks = ["lung"]
     # val_benchmarks = ["pascal"]
