@@ -563,8 +563,11 @@ class Decompose(nn.Module):
 
 
         visual_fg_prototype, visual_fg_similarity = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"])
+        # visual_fg_similarity = visual_fg_similarity[:,0:1]
+        visual_fg_similarity = visual_fg_similarity[:,1:2]
+        
 
-        self.visualize_similarity_maps(batch["query_img"], visual_fg_similarity, saved_dir='logs/dfr/20250209_vis', prefix='dino')
+        # self.visualize_similarity_maps(batch["query_img"], visual_fg_similarity, saved_dir='logs/dfr/20250209_vis', prefix='dino')
         # text_infos  = self.get_text_proposals(batch)
         # voice_infos = self.get_voice_proposals(batch)
         # voice_proposals,voice_points, voice_topk_proposals = self.get_voice_proposals(batch)
