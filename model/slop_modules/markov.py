@@ -71,19 +71,32 @@ class Markov(nn.Module):
         assert prior_0.shape == (b, 1, h1, w1), "Prior shape mismatch"
         max_iter = kwargs.get('max_iter', 100)
         tol = kwargs.get('tol', 1e-6)
-        A_softmax = torch.softmax(einops.rearrange(Aqq, 'b h1 w1 h2 w2 -> b (h1 w1) (h2 w2)'), dim=-1)        
-        x = einops.rearrange(prior_0, 'b n h w -> b n (h w)')  # [b, 1, hw]
-        _states = [einops.rearrange(x, 'b n (h w) -> b n h w', h=h1)]
+        tao = kwargs.get('tao', 0.1)
+        alpha = kwargs.get('alpha', 0.9)
+        # print(alpha, tao)
+        A_softmax = torch.softmax(einops.rearrange(Aqq/tao, 'b h1 w1 h2 w2 -> b (h1 w1) (h2 w2)'), dim=-1)        
+        prior_0 = einops.rearrange(prior_0, 'b n h w -> b n (h w)')  # [b, 1, hw]
+        _states = [prior_0]
+        x = prior_0
         for _id in range(max_iter):
             tmp = torch.einsum('bxy,bny->bnx', A_softmax, x)
             _min = einops.reduce(tmp, 'b n x -> b n ()', reduction='min')
             _max = einops.reduce(tmp, 'b n x -> b n ()', reduction='max')
             tmp = (tmp - _min) / (_max - _min + 1e-8)
+            # tmp = alpha * _states[0] + (1 - alpha) * tmp            
+            tmp = alpha * _states[-1] + (1 - alpha) * tmp
+            
+            _min = einops.reduce(tmp, 'b n x -> b n ()', reduction='min')
+            _max = einops.reduce(tmp, 'b n x -> b n ()', reduction='max')
+            tmp = (tmp - _min) / (_max - _min + 1e-8)
+            
             tmp = torch.where(torch.isnan(tmp.float()), torch.zeros_like(tmp), tmp)
             if torch.max(torch.abs(tmp - x)) < tol:
                 break
             x = tmp
-            _states.append(einops.rearrange(x, 'b n (h w) -> b n h w', h=h1))
+            _states.append(x)
+        print(_id)
+        _states = [einops.rearrange(state, 'b n (h w) -> b n h w', h=h1) for state in _states]
         return  _states 
     
     
@@ -117,14 +130,14 @@ class Markov(nn.Module):
         
     
         transition_matrix, Aqs = self.get_transition_matrix(query_feat, support_feats, fg_support_masks)
-        transition_matrix = self.sparsify_transitions(transition_matrix, top_k=self.args.topk) 
+        transition_matrix = self.sparsify_transitions(transition_matrix, top_k=self.args.topk)         
         
         max_iter=random.randint(1, 32) if training else 32
         if training:
             max_iter = random.randint(1, 32) if random.random() < 0.5 else 32
         else:
             max_iter = 32
-        steady_state = self.compute_steady_state(transition_matrix, state_0, max_iter=max_iter, tol=1e-6)
+        steady_state = self.compute_steady_state(transition_matrix, state_0, max_iter=max_iter, tol=1e-6, alpha=self.args.alpha, tao=self.args.temperature)
         return fg_support_proto, torch.cat(steady_state,dim=1)
 
         
@@ -137,7 +150,6 @@ class Markov(nn.Module):
         Aqs = torch.einsum('b c h w, b n c x y -> b n h w x y', query_feat_norm, masked_support_feats)
         return Aqq, Aqs
     
-    
     def sparsify_transitions(self, Aqq, top_k=100):
         b, h, w, h2, w2 = Aqq.shape
         assert h == h2 and w == w2, "Spatial dimensions must match"
@@ -148,6 +160,9 @@ class Markov(nn.Module):
         row_indices = torch.arange(h*w, device=Aqq.device).view(1, -1, 1).expand(b, -1, top_k)
         sparse_Aqq_flat[batch_indices, row_indices, indices] = values
         sparse_Aqq_flat = sparse_Aqq_flat / (sparse_Aqq_flat.sum(dim=-1, keepdim=True) + 1e-8)
+        # _min  = einops.reduce(sparse_Aqq_flat, 'b h w -> b () ()', reduction='min')
+        # _max  = einops.reduce(sparse_Aqq_flat, 'b h w -> b () ()', reduction='max') 
+        # sparse_Aqq_flat = (sparse_Aqq_flat - _min) / (_max - _min + 1e-8)
         sparse_Aqq = sparse_Aqq_flat.view(b, h, w, h, w)
         return sparse_Aqq
     
@@ -228,8 +243,9 @@ class Markov(nn.Module):
         random_value = torch.rand(1)
         # random_value = 0
         if random_value < 0.001:
-            self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250210_vis_person', prefix='dino')
-        # self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250209_vis', prefix='dino')    
+            self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250210_vis_Banach_v2', prefix='dino')
+        # self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250209_vis', prefix='dino')  
+        # exit()  
         
         # markov_steady_state = markov_steady_state[:,0:1]
         markov_steady_state = markov_steady_state[:,-1:]

@@ -305,6 +305,8 @@ if __name__ == '__main__':
     parser.add_argument('--checkpoints_total_limit', type=int, default=3) # 保存的模型数量限制
     parser.add_argument('--extra_log_name', type=str, default='') 
     parser.add_argument('--topk', type=int, default=8) 
+    parser.add_argument('--temperature', type=float, default=0.1)
+    parser.add_argument('--alpha', type=float, default=0.1) # weight for the initial mask   
 
     
     args = parser.parse_args()

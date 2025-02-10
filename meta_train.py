@@ -107,6 +107,8 @@ if __name__ == '__main__':
     parser.add_argument('--extra_log_name', type=str, default='') # 梯度累积步数
     parser.add_argument('--val_interval', type=int, default=1000)
     parser.add_argument('--topk', type=int, default=8) 
+    parser.add_argument('--temperature', type=float, default=0.1)
+    parser.add_argument('--alpha', type=float, default=0.1) # weight for the initial mask    
 
 
     
