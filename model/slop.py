@@ -10,6 +10,7 @@ import numpy as np
 from .slop_modules.markov import Markov
 from .slop_modules.fuse import Fuse
 from .slop_modules.reconstruct import Reconstruct
+from model.block import similarity_map_to_points
 
 class SLOP(nn.Module):
     def __init__(self, args, vlm_backbone_type, sam_type):
@@ -38,17 +39,34 @@ class SLOP(nn.Module):
             
     def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
         sparse_embeddings, dense_embeddings = [], []
-        for item in fg_mask: 
-            sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=torch.nn.functional.interpolate(item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False), boxes=None, protos=None)
+        # print("fg_mask", fg_mask.shape)
+        # exit()
+        for item in fg_mask: # batch 分开处理
+            # 送入到similarity_map_to_points的item是[1 h w]
+            # _item = item.unsqueeze(0)
+            _item = item
+            
+            points,labels = similarity_map_to_points(_item, (1024,1024), t=0.9, down_sample= int(_item.shape[-1]/16))
+            # print(len(points))
+            coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
+            labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
+            coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
+            mask_input = torch.nn.functional.interpolate(_item.unsqueeze(0), size=(256,256), mode='bilinear', align_corners=False)
+            try:
+                sparse_embedding, dense_embedding = sam_prompt_encoder(points=(coords_torch, labels_torch), masks=mask_input, boxes=None, protos=None)
+            except:
+                sparse_embedding, dense_embedding = sam_prompt_encoder(points=None, masks=mask_input, boxes=None, protos=None)
             sparse_embeddings.append(sparse_embedding)
             dense_embeddings.append(dense_embedding)
-        return sparse_embeddings, torch.cat(dense_embeddings, dim=0)
+
+        dense_embeddings = torch.cat(dense_embeddings, dim=0)        
+        return sparse_embeddings, dense_embeddings
     
     def forward(self, batch, training, benchmark="pascal"):
         bs = batch["query_img"].shape[0]
         img_size = batch["query_img"].shape[-2:]
         with torch.no_grad():
-            query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity = self.Markov(batch)
+            query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity = self.Markov(batch,training)
         sparse_embeddings, dense_embeddings = self.similarity_2_points_2_sparse_dense(visual_fg_similarity, self.Markov.sam_model.prompt_encoder)
         dense_embeddings = dense_embeddings + self.softAdapter(visual_fg_similarity)*self.adapter_weight
         logits, logits_refine = self.Reconstruct(batch=batch,

@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 from model.block import Weighted_GAP_Nway, unnorm
 import time
+import random
 
 
 
@@ -87,7 +88,7 @@ class Markov(nn.Module):
     
     
     
-    def get_visual_prototype_and_similarity(self, query_feat, support_feats, support_masks):
+    def get_visual_prototype_and_similarity(self, query_feat, support_feats, support_masks,training):
         _fg = []
         _bg = []
         # query_feat: [b c h w] 
@@ -117,7 +118,13 @@ class Markov(nn.Module):
     
         transition_matrix, Aqs = self.get_transition_matrix(query_feat, support_feats, fg_support_masks)
         transition_matrix = self.sparsify_transitions(transition_matrix, top_k=self.args.topk) 
-        steady_state = self.compute_steady_state(transition_matrix, state_0, max_iter=32, tol=1e-6)
+        
+        max_iter=random.randint(1, 32) if training else 32
+        if training:
+            max_iter = random.randint(1, 32) if random.random() < 0.5 else 32
+        else:
+            max_iter = 32
+        steady_state = self.compute_steady_state(transition_matrix, state_0, max_iter=max_iter, tol=1e-6)
         return fg_support_proto, torch.cat(steady_state,dim=1)
 
         
@@ -211,17 +218,17 @@ class Markov(nn.Module):
         # exit()
 
 
-    def forward(self, batch):
+    def forward(self, batch,training):
         query_sam_feat_low0, query_sam_feat_last, support_sam_feat_last = self.get_sam_feats(batch)
         query_dino, support_dino = self.get_dino_feat(batch)
 
 
-        visual_fg_prototype, markov_steady_state = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"])
+        visual_fg_prototype, markov_steady_state = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"],training)
         
         random_value = torch.rand(1)
         # random_value = 0
         if random_value < 0.001:
-            self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250209_vis_train', prefix='dino')
+            self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250210_vis_person', prefix='dino')
         # self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250209_vis', prefix='dino')    
         
         # markov_steady_state = markov_steady_state[:,0:1]

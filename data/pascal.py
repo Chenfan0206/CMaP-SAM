@@ -715,31 +715,8 @@ class DatasetPASCAL(Dataset):
 
 
 
-    def sample_episode_random_shot(self, idx):
-        query_name, class_sample = self.img_metadata[idx]
-
-        support_names = []
-        # train_real_shot = random.randint(1,5)
-        train_real_shot = np.random.choice([1,2,3],p=[0.4,0.3,0.3])
-        while True:  # keep sampling support set if query == support
-            support_name = np.random.choice(
-                self.img_metadata_classwise[class_sample], 1, replace=False
-            )[0]
-            # if query_name != support_name:
-            support_names.append(support_name)
-            if len(support_names) == train_real_shot:
-                break
-
-        # ## 填充到指定shot
-        if len(support_names) < self.shot:
-            repeat_support_name = random.choices(support_names,k=self.shot - len(support_names))
-            support_names.extend(repeat_support_name)
-
-        return query_name, support_names, class_sample
-
     def sample_episode(self, idx):
         # class_sample = 14
-        # query_name = self.build_img_metadata()[idx][0]
         # query_name = np.random.choice(self.img_metadata_classwise[class_sample], 1, replace=False)[0]
         query_name, class_sample = self.img_metadata[idx]
 
