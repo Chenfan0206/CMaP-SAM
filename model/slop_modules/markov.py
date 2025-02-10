@@ -83,8 +83,8 @@ class Markov(nn.Module):
             _min = einops.reduce(tmp, 'b n x -> b n ()', reduction='min')
             _max = einops.reduce(tmp, 'b n x -> b n ()', reduction='max')
             tmp = (tmp - _min) / (_max - _min + 1e-8)
-            # tmp = alpha * _states[0] + (1 - alpha) * tmp            
-            tmp = alpha * _states[-1] + (1 - alpha) * tmp
+            tmp = alpha * _states[0] + (1 - alpha) * tmp            
+            # tmp = alpha * _states[-1] + (1 - alpha) * tmp
             
             _min = einops.reduce(tmp, 'b n x -> b n ()', reduction='min')
             _max = einops.reduce(tmp, 'b n x -> b n ()', reduction='max')
@@ -243,7 +243,7 @@ class Markov(nn.Module):
         random_value = torch.rand(1)
         # random_value = 0
         if random_value < 0.001:
-            self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250210_vis_Banach_v2', prefix='dino')
+            self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250210_vis_Banach_prior0', prefix='dino')
         # self.visualize_similarity_maps(batch, markov_steady_state, saved_dir='logs/slop/20250209_vis', prefix='dino')  
         # exit()  
         
