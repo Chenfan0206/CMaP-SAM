@@ -139,7 +139,7 @@ if __name__ == '__main__':
         project_dir = os.path.join('logs/{}/{}'.format(args.benchmark, "#slop"), branch_name, "fold_{}".format(args.fold), logtime)
         
     else:
-        project_dir = os.path.join('logs/{}/{}'.format(args.benchmark, "slop"), "{}_{}".format(branch_name, args.extra_log_name), "fold_{}".format(args.fold), logtime) 
+        project_dir = os.path.join('logs/{}/{}'.format(args.benchmark, "#slop"), "{}_{}".format(branch_name, args.extra_log_name), "fold_{}".format(args.fold), logtime) 
     accelerator_project_config = ProjectConfiguration(project_dir=project_dir)
 
     accelerator = Accelerator(
