@@ -284,11 +284,22 @@ class DatasetCOCO(Dataset):
         _tmp = self.transform(image=query_img, mask=query_mask)
         query_img = _tmp['image']
 
-        _query_img = cv2.resize(cv2.cvtColor(visualizer.to_numpy(query_img,'img'), cv2.COLOR_RGB2BGR), (256, 256))
-        _canny = np.asarray(cv2.Canny(_query_img, 100, 200), dtype=np.float32)/255
-        _sobel = np.asarray(self.get_sobel_response(_query_img), dtype=np.float32)/255
-        _gabor = np.asarray(self.get_gabor_response(_query_img), dtype=np.float32)
-        edge = np.stack([_canny,_sobel,_gabor],axis=0)
+        # _query_img = cv2.resize(cv2.cvtColor(visualizer.to_numpy(query_img,'img'), cv2.COLOR_RGB2BGR), (256, 256))
+        # _canny = np.asarray(cv2.Canny(_query_img, 100, 200), dtype=np.float32)/255
+        # _sobel = np.asarray(self.get_sobel_response(_query_img), dtype=np.float32)/255
+        # _gabor = np.asarray(self.get_gabor_response(_query_img), dtype=np.float32)
+        # edge = np.stack([_canny,_sobel,_gabor],axis=0)
+
+
+        edge = ()
+        # for scale in [512,256,128,64]:
+        for scale in [64,128,256,512]:
+            _query_img = cv2.resize(cv2.cvtColor(visualizer.to_numpy(query_img,'img'), cv2.COLOR_RGB2BGR), (scale, scale))
+            _canny = np.asarray(cv2.Canny(_query_img, 100, 200), dtype=np.float32)/255
+            _sobel = np.asarray(self.get_sobel_response(_query_img), dtype=np.float32)/255
+            _gabor = np.asarray(self.get_gabor_response(_query_img), dtype=np.float32)
+            tmp = np.stack([_canny,_sobel,_gabor],axis=0)
+            edge += (tmp,)
 
 
         query_mask = _tmp['mask']
@@ -332,8 +343,12 @@ class DatasetCOCO(Dataset):
 
                 #  'fg_name': self.classes[class_sample],
                 #  'possible_bg_names': self.fg_bg_classes[self.classes[class_sample]],
-                "edge": torch.tensor(edge),
-                "query_ignore_idx":torch.zeros_like(query_mask),
+                # "edge": torch.tensor(edge),
+                    "edge_64": torch.tensor(edge[0]),
+                    "edge_128": torch.tensor(edge[1]),
+                    "edge_256": torch.tensor(edge[2]),
+                    "edge_512": torch.tensor(edge[3]),
+                    "query_ignore_idx":torch.zeros_like(query_mask),
                  }
 
 
