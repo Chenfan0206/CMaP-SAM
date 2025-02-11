@@ -3,7 +3,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 # from model.refinerv3 import Refiner
 # from model.refinerv4 import Refiner
-from model.refinerv5 import Refiner
+# from model.refinerv5 import Refiner
+# from model.refinerv6 import Refiner
+from model.refinerv7 import Refiner
+
+
 
 from model.block import HybridFusion
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
@@ -16,6 +20,7 @@ class Reconstruct(nn.Module):
         
         # self.refiner = Refiner(sam_channel=sam_dim, dino_channel=dino_dim, 
                             #   inner_channel=64, dropout=0.1)
+        # self.refiner = Refiner(inner_dim=32)
         self.refiner = Refiner(inner_dim=32)
         # self.dense_fusion = HybridFusion(channels=sam_dim)
         # self.kshot_weight = nn.Parameter(torch.tensor(1.0)) # type: ignore
@@ -109,10 +114,15 @@ class Reconstruct(nn.Module):
         #     ]
         # )
         logits_refine = self.refiner(
-            edge=batch["edge"],
-            sam_coarse_mask = torch.sigmoid(logits),
-            dino_coarse_mask = query_coarse_priors,
-            sam_feat = query_sam_feat_last,
+            edges=batch["edge"],
+            sam_mask = torch.sigmoid(logits),
+            dino_mask = query_coarse_priors,
+            sam_feats = [
+                query_sam_feat_last,
+                query_sam_feat_last,
+                query_sam_feat_last,
+                query_sam_feat_last,
+            ],
             dino_feats = [
                 query_dino_258[0],
                 query_dino_258[1],
