@@ -69,7 +69,7 @@ class Refiner(nn.Module):
                 nn.init.normal_(m.weight, 0, 0.01)
                 nn.init.constant_(m.bias, 0)
 
-    def forward(self, sam_logit,query_coarse_priors, sam_feats, dino_feats, edge):
+    def forward(self, sam_logit,query_coarse_priors, sam_feats, dino_feats, edge,query_dino_258):
         sam_logit = torch.sigmoid(sam_logit)
         target_size = sam_logit.shape[-2:]
         

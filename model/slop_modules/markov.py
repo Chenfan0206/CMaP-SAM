@@ -24,7 +24,9 @@ class Markov(nn.Module):
         }
         self.sam_model = sam_model_registry[sam_type](sam_ckpts[sam_type])
         self.image_encoder = get_model(vlm_backbone_type, pretrained=True)
-        self.image_encoder.backbone.out_indices = [11] # type: ignore
+        self.image_encoder.backbone.out_indices = [2,5,8,11] # type: ignore
+        # self.image_encoder.backbone.out_indices = [11] # type: ignore
+        
         self.image_encoder.backbone.out_type = 'featmap'  # type: ignore
         self.args = args
 
@@ -54,14 +56,19 @@ class Markov(nn.Module):
         else:
         
             bs = batch["query_img"].shape[0]
-            query_dino = self.image_encoder.extract_feat(torch.nn.functional.interpolate(batch["query_img"], size=(896,896), mode='bilinear', align_corners=False))[-1] # type: ignore
+            # query_dino = self.image_encoder.extract_feat(torch.nn.functional.interpolate(batch["query_img"], size=(896,896), mode='bilinear', align_corners=False))[-1] # type: ignore
+            query_dino = self.image_encoder.extract_feat(torch.nn.functional.interpolate(batch["query_img"], size=(896,896), mode='bilinear', align_corners=False)) # type: ignore
+            
+            query_dino_258 = query_dino[:-1]
+            query_dino = query_dino[-1]
+            
 
             _support_img = einops.rearrange(batch["support_imgs"], 'b n c h w -> (b n) c h w')
             _support_img = torch.nn.functional.interpolate(_support_img, size=(896,896), mode='bilinear', align_corners=False)
             support_dino = self.image_encoder.extract_feat(_support_img)[-1] # type: ignore
             support_dino = einops.rearrange(support_dino, '(b n) c h w -> b n c h w', b=bs)
             
-            return query_dino, support_dino
+            return query_dino, support_dino, query_dino_258
         
 
     
@@ -95,7 +102,7 @@ class Markov(nn.Module):
                 break
             x = tmp
             _states.append(x)
-        print(_id)
+        # print(_id)
         _states = [einops.rearrange(state, 'b n (h w) -> b n h w', h=h1) for state in _states]
         return  _states 
     
@@ -138,7 +145,25 @@ class Markov(nn.Module):
         else:
             max_iter = 32
         steady_state = self.compute_steady_state(transition_matrix, state_0, max_iter=max_iter, tol=1e-6, alpha=self.args.alpha, tao=self.args.temperature)
-        return fg_support_proto, torch.cat(steady_state,dim=1)
+        
+        bg_support_masks = 1 - fg_support_masks
+        bg_support_proto = Weighted_GAP_Nway(torch.relu(support_feats), bg_support_masks).squeeze(-1).squeeze(-1)
+        bg_support_proto_norm = bg_support_proto / bg_support_proto.norm(dim=2, keepdim=True)
+
+        bg_sm = torch.einsum('b c h w, b n c -> b n h w', query_feat_norm, bg_support_proto_norm)
+        _max = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='max')
+        _min = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='min')
+        bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
+        bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
+
+        bg_sm = bg_sm* (1-state_0)
+        _max = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='max')
+        _min = einops.reduce(bg_sm, 'b n h w -> b n () ()', reduction='min')
+        bg_sm = (bg_sm - _min) / (_max - _min + 1e-8)
+        bg_sm = torch.where(torch.isnan(bg_sm.float()), torch.zeros_like(bg_sm), bg_sm)
+        
+        
+        return fg_support_proto, torch.cat(steady_state,dim=1), bg_sm
 
         
     def get_transition_matrix(self, query_feat_norm, support_feats, support_masks):
@@ -235,10 +260,10 @@ class Markov(nn.Module):
 
     def forward(self, batch,training):
         query_sam_feat_low0, query_sam_feat_last, support_sam_feat_last = self.get_sam_feats(batch)
-        query_dino, support_dino = self.get_dino_feat(batch)
+        query_dino, support_dino, query_dino_258 = self.get_dino_feat(batch)
 
 
-        visual_fg_prototype, markov_steady_state = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"],training)
+        visual_fg_prototype, markov_steady_state,bg_sm = self.get_visual_prototype_and_similarity(query_dino, support_dino, batch["support_masks"],training)
         
         random_value = torch.rand(1)
         # random_value = 0
@@ -249,7 +274,7 @@ class Markov(nn.Module):
         
         # markov_steady_state = markov_steady_state[:,0:1]
         markov_steady_state = markov_steady_state[:,-1:]
-        return query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, markov_steady_state
+        return query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, markov_steady_state,bg_sm,query_dino_258
     
 
 

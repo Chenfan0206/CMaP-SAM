@@ -353,7 +353,9 @@ class DatasetPASCAL(Dataset):
 
 
 
-        _query_img = cv2.resize(cv2.cvtColor(visualizer.to_numpy(query_img,'img'), cv2.COLOR_RGB2BGR), (256, 256))
+        # _query_img = cv2.resize(cv2.cvtColor(visualizer.to_numpy(query_img,'img'), cv2.COLOR_RGB2BGR), (256, 256))
+        _query_img = cv2.resize(cv2.cvtColor(visualizer.to_numpy(query_img,'img'), cv2.COLOR_RGB2BGR), (512, 512))
+        
         _canny = np.asarray(cv2.Canny(_query_img, 100, 200), dtype=np.float32)/255
         _sobel = np.asarray(self.get_sobel_response(_query_img), dtype=np.float32)/255
         _gabor = np.asarray(self.get_gabor_response(_query_img), dtype=np.float32)

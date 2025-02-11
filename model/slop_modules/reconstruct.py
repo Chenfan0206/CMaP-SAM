@@ -1,7 +1,10 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from model.refinerv3 import Refiner
+# from model.refinerv3 import Refiner
+# from model.refinerv4 import Refiner
+from model.refinerv5 import Refiner
+
 from model.block import HybridFusion
 from segment_anything.modeling.mask_decoderHQ import MaskDecoderHQ
 import einops
@@ -11,8 +14,9 @@ class Reconstruct(nn.Module):
     def __init__(self, args,sam_dim, dino_dim, mask_decoder_state_dict):
         super(Reconstruct, self).__init__()
         
-        self.refiner = Refiner(sam_channel=sam_dim, dino_channel=dino_dim, 
-                              inner_channel=64, dropout=0.1)
+        # self.refiner = Refiner(sam_channel=sam_dim, dino_channel=dino_dim, 
+                            #   inner_channel=64, dropout=0.1)
+        self.refiner = Refiner(inner_dim=32)
         # self.dense_fusion = HybridFusion(channels=sam_dim)
         # self.kshot_weight = nn.Parameter(torch.tensor(1.0)) # type: ignore
         
@@ -78,7 +82,7 @@ class Reconstruct(nn.Module):
     #     return logits, logits_refine   
 
 
-    def forward(self, batch, query_sam_feats_low0, query_sam_feat_last, query_dino,sparse_embedding_list, dense_embeddings, hq_token,prompt_encoder,query_coarse_priors):
+    def forward(self, batch, query_sam_feats_low0, query_sam_feat_last, query_dino,sparse_embedding_list, dense_embeddings, hq_token,prompt_encoder,query_coarse_priors,query_dino_258):
         img_size = batch["query_img"].shape[-2:]
 
 
@@ -92,7 +96,29 @@ class Reconstruct(nn.Module):
         logits = torch.cat(logits, dim=0)
         
 
-        logits_refine = self.refiner(sam_logit=logits, query_coarse_priors=query_coarse_priors, sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"])
+        # logits_refine = self.refiner(sam_logit=logits, query_coarse_priors=query_coarse_priors, sam_feats=query_sam_feat_last, dino_feats = query_dino, edge=batch["edge"],query_dino_258=query_dino_258)
+        # logits_refine = self.refiner(
+        #     edge=batch["edge"],
+        #     coarse_mask = torch.cat([torch.sigmoid(logits), query_coarse_priors],dim=1),
+        #     sam_feat = query_sam_feat_last,
+        #     dino_feats = [
+        #         query_dino_258[0],
+        #         query_dino_258[1],
+        #         query_dino_258[2],
+        #         query_dino
+        #     ]
+        # )
+        logits_refine = self.refiner(
+            edge=batch["edge"],
+            sam_coarse_mask = torch.sigmoid(logits),
+            dino_coarse_mask = query_coarse_priors,
+            sam_feat = query_sam_feat_last,
+            dino_feats = [
+                query_dino_258[0],
+                query_dino_258[1],
+                query_dino_258[2],
+                query_dino
+            ]
+        )
         
-
         return  F.interpolate(logits, size=img_size, mode="bilinear", align_corners=False), F.interpolate(logits_refine, size=img_size, mode="bilinear", align_corners=False)
