@@ -114,7 +114,12 @@ class Reconstruct(nn.Module):
         #     ]
         # )
         logits_refine = self.refiner(
-            edges=batch["edge"],
+            edges=[
+                batch["edge_64"],
+                batch["edge_128"],
+                batch["edge_256"],
+                batch["edge_512"]
+            ],
             sam_mask = torch.sigmoid(logits),
             dino_mask = query_coarse_priors,
             sam_feats = [
