@@ -346,6 +346,7 @@ if __name__ == '__main__':
     # all_trainable_parameter_name = [k for k, v in model.named_parameters() if v.requires_grad]
     # model = DFR(args, args.vlm_backbone_type, args.sam_type)
     model = SLOP(args, args.vlm_backbone_type, args.sam_type)
+    model.eval()
 
 
     utils.set_model_mode(model, training=False)
