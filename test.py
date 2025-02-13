@@ -377,7 +377,7 @@ if __name__ == '__main__':
     if args.benchmark in ["pascal","coco", "deepglobe","lung","isic"]:
         dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val',shot=args.nshot)
     elif args.benchmark in ["fss1000"]:
-        dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'test')
+        dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'test',shot=args.nshot)
     # dataloader_val = FSSDataset.build_dataloader(args.benchmark, args.val_bs, args.nworker, args.fold, 'val')
 
     model, dataloader_val = accelerator.prepare(model, dataloader_val)

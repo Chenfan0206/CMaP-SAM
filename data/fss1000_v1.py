@@ -155,10 +155,12 @@ class DatasetFSSV1(Dataset):
         batch = {'query_img': query_img,
                  'query_mask': query_mask,
                  'query_name': query_name,
+                 "query_path": query_name,
 
                  'support_imgs': support_imgs,
                  'support_masks': support_masks,
                  'support_names': support_names,
+                 "support_paths": support_names,
 
                  'class_id': torch.tensor(class_sample),
                 #  'fg_name': self.classes[class_sample],
