@@ -490,12 +490,10 @@ class DatasetPASCAL(Dataset):
             }
             
             
-        for k,v in batch.items():
-            if isinstance(v,torch.Tensor):
-                if torch.isnan(v).any():
-                    print("nan in ",k)
-                    # print(v)
-                    # exit()
+        # for k,v in batch.items():
+        #     if isinstance(v,torch.Tensor):
+        #         print(k,v.type())
+        # exit()
             
     
         return batch
