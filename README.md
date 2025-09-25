@@ -1,6 +1,6 @@
 # CMaP-SAM
 
-CMaP-SAM: Contraction Mapping Prior for SAM-driven Few-shot Segmentation. [Link to paper](https://arxiv.org/abs/2504.05049)
+code for CMaP-SAM: Contraction Mapping Prior for SAM-driven Few-shot Segmentation. [Link to paper](https://arxiv.org/abs/2504.05049)
 
 ## Abstract
 
