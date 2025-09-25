@@ -31,12 +31,6 @@ def dice_loss(
 
 
 
-# def compute_objective(logit_mask, gt_mask):
-#     bsz = logit_mask.size(0)
-#     loss_bce = bce_with_logits_loss(logit_mask.squeeze(1), gt_mask.float())
-#     loss_dice = dice_loss(logit_mask, gt_mask, bsz)
-#     return loss_bce + loss_dice
-
 def compute_objective(logit_mask, gt_mask, ignore_region=None,bce_weight=0.5):
     bsz = logit_mask.size(0)
     loss_bce = nn.BCEWithLogitsLoss(reduction="none")(logit_mask.squeeze(1), gt_mask.float())

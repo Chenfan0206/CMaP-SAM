@@ -1,117 +1,174 @@
-## VRP-SAM: SAM with Visual Reference Prompt
+# CMaP-SAM
 
-**Update**:
-1. The manuscript has been accepted in __CVPR 2024__.
-2. **Core code has been updated**
+CMaP-SAM: Contraction Mapping Prior for SAM-driven Few-shot Segmentation. [Link to paper](https://arxiv.org/abs/2504.05049)
 
-This is the official implementation based on pytorch of the paper [VRP-SAM: SAM with Visual Reference Prompt](https://arxiv.org/abs/2402.17726) 
+## Abstract
 
-Authors: Yanpeng Sun, Jiahui Chen, Shan Zhang, Xinyu Zhang, Qiang Chen, Gang Zhang, Errui Ding, Jingdong Wang, [Zechao Li](https://zechao-li.github.io/)
+Few-shot segmentation (FSS) aims to segment new classes using few annotated images. While recent FSS methods have shown considerable improvements by leveraging Segment Anything Model (SAM), they face two critical limitations: insufficient utilization of structural correlations in query images, and significant information loss when converting continuous position priors to discrete point prompts. To address these challenges, we propose CMaP-SAM, a novel framework that introduces contraction mapping theory to optimize position priors for SAM-driven few-shot segmentation. CMaP-SAM consists of three key components: (1) a contraction mapping module that formulates position prior optimization as a Banach contraction mapping with convergence guarantees. This module iteratively refines position priors through pixel-wise structural similarity, generating a converged prior that preserves both semantic guidance from reference images and structural correlations in query images; (2) an adaptive distribution alignment module bridging continuous priors with SAM's binary mask prompt encoder; and (3) a foreground-background decoupled refinement architecture producing accurate final segmentation masks. Extensive experiments demonstrate CMaP-SAM's effectiveness, achieving state-of-the-art performance with 71.1 mIoU on PASCAL-$5^i$ and 56.1 on COCO-$20^i$ datasets. 
 
-<p align="middle">
-    <img src="assets/vrp_sam.jpg" height="360">
-</p>
+## motivation
+![motivation](assets/motivation.png)
 
-## Requirements
+## framework
+![framework](assets/framework.png)
 
-- Python 3.10
-- PyTorch 1.12
-- cuda 11.6
+## pascal-5i
+![framework](assets/pascal-5i.png)
 
-Conda environment settings:
+## coco-20i
+![framework](assets/coco-20i.png)
+
+## Prepare the Datasets
+
+Enter the `data` directory, create and enter the directory `coco` and download the COCO 2017 train and val images and the COCO 2014 annotations from the [COCO website](https://cocodataset.org/#download):
+
 ```bash
-conda create -n vrpsam python=3.10
-conda activate vrpsam
-
-conda install pytorch==1.12.1 torchvision==0.13.1 torchaudio==0.12.1 cudatoolkit=11.6 -c pytorch -c conda-forge
+cd data
+mkdir coco
+cd coco
+wget http://images.cocodataset.org/zips/train2017.zip
+wget http://images.cocodataset.org/zips/val2017.zip
+wget http://images.cocodataset.org/annotations/annotations_trainval2014.zip
 ```
 
-Segment-Anything-Model setting:
+Unzip the files:
+
 ```bash
-cd ./segment-anything
-pip install -v -e .
-cd ..
+unzip train2017.zip
+unzip val2017.zip
+unzip annotations_trainval2014.zip
+rm -rf train2017.zip val2017.zip annotations_trainval2014.zip
 ```
 
-## Preparing Few-Shot Segmentation Datasets
-Download following datasets:
+The `coco` directory should now contain the following files and directories:
 
-> #### 1. PASCAL-5<sup>i</sup>
-> Download PASCAL VOC2012 devkit (train/val data):
-> ```bash
-> wget http://host.robots.ox.ac.uk/pascal/VOC/voc2012/VOCtrainval_11-May-2012.tar
-> ```
-> Download PASCAL VOC2012 SDS extended mask annotations from our [[Google Drive](https://drive.google.com/file/d/10zxG2VExoEZUeyQl_uXga2OWHjGeZaf2/view?usp=sharing)].
+```
+coco
+├── annotations
+│   ├── captions_train2014.json
+│   ├── captions_val2014.json
+│   ├── instances_train2014.json
+│   ├── instances_val2014.json
+|   ├── person_keypoints_train2014.json
+|   └── person_keypoints_val2014.json
+├── train2017
+└── val2017
+```
 
-> #### 2. COCO-20<sup>i</sup>
-> Download COCO2014 train/val images and annotations: 
-> ```bash
-> wget http://images.cocodataset.org/zips/train2014.zip
-> wget http://images.cocodataset.org/zips/val2014.zip
-> wget http://images.cocodataset.org/annotations/annotations_trainval2014.zip
-> ```
-> Download COCO2014 train/val annotations from our Google Drive: [[train2014.zip](https://drive.google.com/file/d/1cwup51kcr4m7v9jO14ArpxKMA4O3-Uge/view?usp=sharing)], [[val2014.zip](https://drive.google.com/file/d/1PNw4U3T2MhzAEBWGGgceXvYU3cZ7mJL1/view?usp=sharing)].
-> (and locate both train2014/ and val2014/ under annotations/ directory).
+Now, join the images of the train and val sets into a single directory:
+
+```bash
+mv val2017/* train2017
+mv train2017 train_val_2017
+rm -rf val2017
+```
+
+Finally, you will have to rename image filenames in the COCO 2014 annotations to match the filenames in the `train_val_2017` directory. To do this, run the following script:
+
+```bash
+python main.py rename_coco20i_json --instances_path data/coco/annotations/instances_train2014.json
+python main.py rename_coco20i_json --instances_path data/coco/annotations/instances_val2014.json
+```
+
+Setting up [PASCAL VOC 2012](http://host.robots.ox.ac.uk/pascal/VOC/) Dataset with augmented data.
+
+### 1. Instruction to download
+``` bash
+bash data/script/setup_voc12.sh data/pascal
+``` 
+```bash
+data/
+└── pascal/
+    ├── Annotations
+    ├── ImageSets/
+    │   └── Segmentation
+    ├── JPEGImages
+    ├── SegmentationObject
+    └── SegmentationClass
+``` 
+### 2. Add SBD Augmentated training data
+- Convert by yourself ([here](https://github.com/shelhamer/fcn.berkeleyvision.org/tree/master/data/pascal)).
+- Or download pre-converted files ([here](https://github.com/DrSleep/tensorflow-deeplab-resnet#evaluation)), **(Prefer this method)**.
+
+After the download move it into the pascal folder.
+
+```bash
+unzip SegmentationClassAug.zip -d data/pascal
+```
+
+```bash
+data/
+└── pascal/
+    ├── Annotations
+    ├── ImageSets/
+    │   └── Segmentation
+    ├── JPEGImages
+    ├── SegmentationObject
+    ├── SegmentationClass
+    └── SegmentationClassAug #ADDED
+``` 
+
+### 3. Download official sets as ImageSets/SegmentationAug list
+From: https://github.com/kazuto1011/deeplab-pytorch/files/2945588/list.zip
+
+```bash
+# Unzip the file
+unzip list.zip -d data/pascal/ImageSets/
+# Move file into Segmentation folder
+mv data/pascal/ImageSets/list/* data/pascal/ImageSets/Segmentation/
+rm -rf data/pascal/ImageSets/list
+```
+
+This is how the dataset should look like
+```bash
+/data
+└── pascal
+    ├── Annotations
+    ├── ImageSets
+    │   └── Segmentation 
+    │       ├── test.txt
+    │       ├── trainaug.txt # ADDED!!
+    │       ├── train.txt
+    │       ├── trainvalaug.txt # ADDED!!
+    │       ├── trainval.txt
+    │       └── val.txt
+    ├── JPEGImages
+    ├── SegmentationObject
+    ├── SegmentationClass
+    └── SegmentationClassAug # ADDED!!
+        └── 2007_000032.png
+```
 
 
-Create a directory '../dataset' for the above few-shot segmentation datasets and appropriately place each dataset to have following directory structure:
 
-    ../                         # parent directory
-    ├── ./                      # current (project) directory
-    │   ├── common/             # (dir.) helper functions
-    │   ├── data/               # (dir.) dataloaders and splits for each FSSS dataset
-    │   ├── model/              # (dir.) implementation of VRP-SAM 
-    │   ├── segment-anything/   # code for SAM
-    │   ├── README.md           # intstruction for reproduction
-    │   ├── train.py            # code for training HSNet
-    │   └── SAM2Pred.py         # code for prediction module
-    │    
-    └── Datasets_HSN/
-        ├── VOC2012/            # PASCAL VOC2012 devkit
-        │   ├── Annotations/
-        │   ├── ImageSets/
-        │   ├── ...
-        │   └── SegmentationClassAug/
-        └── COCO2014/           
-            ├── annotations/
-            │   ├── train2014/  # (dir.) training masks (from Google Drive) 
-            │   ├── val2014/    # (dir.) validation masks (from Google Drive)
-            │   └── ..some json files..
-            ├── train2014/
-            └── val2014/
-       
+## training
+```
+python meta_train.py --epochs 20 --lr 0.0001 --fold 0 --val_interval=1000 --sam_type=vit_b --train_bs=2 --val_bs=2 --benchmark=pascal --extra_log_name=lr_0.0001_bs_2_sam_vit_b --checkpoints_total_limit=30
 
-## Training
-We provide a example training script "train.sh". Detailed training argumnets are as follows:
+```
 
-> ```bash
-> python3 -m torch.distributed.launch --nproc_per_node=$GPUs$ train.py \
->         --datapath $PATH_TO_YOUR_DATA$ \
->         --logpath $PATH_TO_YOUR_LOG$ \
->         --benchmark {coco, pascal} \
->         --backbone {vgg16, resnet50, resnet101} \
->         --fold {0, 1, 2, 3} \
->         --condition {point, scribble, box, mask} \
->         --num_queirs 50 \
->         --epochs 50 \
->         --lr 1e-4 \
->         --bsz 2     
-> ```
+## testing
+
+```
+python test.py --fold=0 --load=[CHECKPOINT_PATH]  --benchmark=pascal --val_bs=2   --nshot=1
+
+python test.py --fold=0 --load=[CHECKPOINT_PATH]  --benchmark=pascal --val_bs=2   --nshot=5
 
 
-#### Example qualitative results (1-shot):
+```
 
-<p align="middle">
-    <img src="assets/prediction.jpg" height="500">
-</p>
-   
-## BibTeX
-If you use this code for your research, please consider citing:
-````BibTeX
-@inproceedings{sun2024vrp,
-    title={VRP-SAM: SAM with Visual Reference Prompt},
-    author={Sun, Yanpeng and Chen, Jiahui and Zhang, Shan and Zhang, Xinyu and Chen, Qiang and Zhang, Gang and Ding, Errui and Wang, Jingdong and Li, Zechao},
-    booktitle={Conference on Computer Vision and Pattern Recognition 2024},
-    year={2024}
+## trained model and test logs can be found here:
+see:
+```
+test_logs
+```
+
+## Citation
+```bibtex
+@article{chen2025cmap,
+  title={CMaP-SAM: Contraction Mapping Prior for SAM-driven Few-shot Segmentation},
+  author={Chen, Shuai and Meng, Fanman and Wei, Haoran and Wu, Chenhao and Wu, Qingbo and Xu, Linfeng and Li, Hongliang},
+  journal={arXiv preprint arXiv:2504.05049},
+  year={2025}
 }
-````
+```

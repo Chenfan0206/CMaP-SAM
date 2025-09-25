@@ -1,5 +1,4 @@
-r""" SLOP-SAM: Markov Steady-state Location Prior for SAM-driven Few-shot Segmentation
- """
+
 import sys
 sys.path.append("..")
 import torch
@@ -27,7 +26,7 @@ class SLOP(nn.Module):
             nn.GELU(),
             nn.Conv2d(64, 256, kernel_size=1)
         )
-        self.adapter_weight = nn.Parameter(torch.tensor(0.0)) # type: ignore    
+        self.adapter_weight = nn.Parameter(torch.tensor(0.0))
 
     def set_train_mode(self):
         self.Markov.set_train_mode()
@@ -39,15 +38,9 @@ class SLOP(nn.Module):
             
     def similarity_2_points_2_sparse_dense(self, fg_mask, sam_prompt_encoder):
         sparse_embeddings, dense_embeddings = [], []
-        # print("fg_mask", fg_mask.shape)
-        # exit()
-        for item in fg_mask: # batch 分开处理
-            # 送入到similarity_map_to_points的item是[1 h w]
-            # _item = item.unsqueeze(0)
+        for item in fg_mask: 
             _item = item
-            
             points,labels = similarity_map_to_points(_item, (1024,1024), t=0.8, down_sample= int(_item.shape[-1]/16))
-            # print(len(points))
             coords_torch = torch.as_tensor(points, dtype=torch.float, device=fg_mask.device)
             labels_torch = torch.as_tensor(np.asarray(labels), dtype=torch.int, device=fg_mask.device)
             coords_torch, labels_torch = coords_torch[None, :, :], labels_torch[None, :]
@@ -68,17 +61,14 @@ class SLOP(nn.Module):
         with torch.no_grad():
             query_sam_feat_low0, query_sam_feat_last, query_dino, support_sam_feat_last, support_dino, visual_fg_prototype, visual_fg_similarity,bg_sm,query_dino_258 = self.Markov(batch,training)
         sparse_embeddings, dense_embeddings = self.similarity_2_points_2_sparse_dense(visual_fg_similarity, self.Markov.sam_model.prompt_encoder)
-       
-        # dense_embeddings = dense_embeddings + self.softAdapter(visual_fg_similarity)*self.adapter_weight
         dense_embeddings = dense_embeddings + self.softAdapter(torch.cat([visual_fg_similarity, bg_sm], dim=1))*self.adapter_weight
-        
         logits, logits_refine = self.Reconstruct(batch=batch,
             query_sam_feats_low0=query_sam_feat_low0,
             query_sam_feat_last=query_sam_feat_last,
             query_dino=query_dino,
             sparse_embedding_list=sparse_embeddings,
             dense_embeddings=dense_embeddings,
-            hq_token=self.learnable_token.expand(bs, -1),  # reshape from [1,c] to [bs,c]
+            hq_token=self.learnable_token.expand(bs, -1), 
             prompt_encoder=self.Markov.sam_model.prompt_encoder,
             query_coarse_priors=visual_fg_similarity,
             query_dino_258=query_dino_258

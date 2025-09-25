@@ -92,42 +92,28 @@ class Logger:
     r""" Writes evaluation results of training/testing """
     @classmethod
     def initialize(cls, args, project_dir,training):
-        # logtime = datetime.datetime.now().__format__('_%m%d_%H%M%S')\
         logtime = datetime.datetime.now().__format__('_%Y%m%d_%H%M%S')
-        # logpath = project_dir if training else '_TEST_' + args.load.split('/')[-2].split('.')[0] + logtime
-
-        # logpath = project_dir if training else  args.load.split('.safetensors')[0]+ "/" + logtime
         logpath = project_dir if training else  args.load.split('.safetensors')[0]+ "/" +  "nshot_{}".format(args.nshot) + "/" +  logtime
-
-        print(logpath)
-        
         if logpath == '': logpath = logtime
-
-        # cls.logpath = os.path.join('logs', logpath + '.log')
         cls.logpath = logpath
-
         cls.benchmark = args.benchmark
         os.makedirs(cls.logpath,exist_ok=True)
-
         logging.basicConfig(filemode='w',
                             filename=os.path.join(cls.logpath, 'log.txt'),
                             datefmt="%m/%d/%Y %H:%M:%S",
                             level=logging.INFO,
                             format="%(asctime)s - %(name)s - %(message)s",
                             )
-
-        # Console log config
         console = logging.StreamHandler()
         console.setLevel(logging.INFO)
         formatter = logging.Formatter('%(message)s')
         console.setFormatter(formatter)
         logging.getLogger('').addHandler(console)
 
-        # Tensorboard writer
         cls.tbd_writer = SummaryWriter(os.path.join(cls.logpath, 'tbd/runs'))
 
         # Log arguments
-        logging.info('\n:=========== SLOP-SAM: Markov Steady-state Location Prior for SAM-driven Few-shot Segmentation training (validation) ===========')
+        logging.info('\n:=========== SCMaP-SAM: Contraction Mapping Prior for SAM-driven Few-shot Segmentation training (validation) ===========')
         for arg_key in args.__dict__:
             logging.info('| %20s: %-24s' % (arg_key, str(args.__dict__[arg_key])))
         logging.info(':==================================================\n')

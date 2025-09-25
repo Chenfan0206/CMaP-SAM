@@ -114,30 +114,3 @@ class DatasetFSS(Dataset):
         return img_metadata
 
 
-if __name__ == '__main__':
-    # import albumentations as A
-    # from albumentations.pytorch import ToTensorV2
-    # img_size= 512
-    # mean=[0.48145466, 0.4578275, 0.40821073]
-    # std=[0.26862954, 0.26130258, 0.27577711]
-    # transform = A.Compose([
-    #         A.Resize(height=img_size, width=img_size, p=1.0),
-    #         A.Normalize(mean=mean, std=std), # 输入的是255级别的，normalize用到的mean, std 会乘以max value (255)
-    #         ToTensorV2(),
-    #     ])
-    from torchvision import transforms
-    transform = transforms.Compose(
-        [
-            transforms.Resize(size=(512, 512)),
-            transforms.ToTensor(),
-            transforms.Normalize([0.48145466, 0.4578275, 0.40821073], [0.26862954, 0.26130258, 0.27577711]),
-        ]
-    )
-    dataset = DatasetFSS('Datasets_HSN', 0, transform, 'test', 1)
-    dataloader = torch.utils.data.DataLoader(dataset, batch_size=2, shuffle=True, num_workers=0)
-    for batch in dataloader:
-        print(batch['query_img'].shape)
-        print(batch['query_mask'].shape)
-        print(batch['support_imgs'].shape)
-        print(batch['support_masks'].shape)
-    # break
