@@ -165,10 +165,14 @@ test_logs
 
 ## Citation
 ```bibtex
-@article{chen2025cmap,
-  title={CMaP-SAM: Contraction Mapping Prior for SAM-driven Few-shot Segmentation},
-  author={Chen, Shuai and Meng, Fanman and Wei, Haoran and Wu, Chenhao and Wu, Qingbo and Xu, Linfeng and Li, Hongliang},
-  journal={arXiv preprint arXiv:2504.05049},
-  year={2025}
+@article{chen2026cmap,
+  title={{CMaP-SAM}: Contraction mapping prior for {SAM}-driven few-shot segmentation},
+  author={Chen, Shuai and Meng, Fanman and Lei, Liming and Wei, Haoran and Wu, Chenhao and Wu, Qingbo and Xu, Linfeng and Li, Hongliang},
+  journal={Neurocomputing},
+  volume={660},
+  pages={131816},
+  year={2026},
+  doi={10.1016/j.neucom.2025.131816},
+  url={https://doi.org/10.1016/j.neucom.2025.131816}
 }
 ```
